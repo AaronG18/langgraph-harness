@@ -285,6 +285,30 @@ LangGraph writes checkpoints at super-step boundaries and restarts a whole node
 after a retry or resume. Side effects before a stage boundary therefore have to
 be idempotent, or wrapped as a separate node / `task`.
 
+## Failure modes verified by integration tests
+
+`tests/test_failure_modes.py` runs three real `StateGraph`s with a checkpointer
+(and a store for the memory case). They cover the failure shapes behind
+"the agent idled all night", "it forgot the instruction again", and "it went to
+the wrong parking lot for four days":
+
+- a task never sets `task_done`: the missing stage is recorded as a deviation
+  and `stage_gate` routes to a repair node; audit reports first-pass 0 and
+  repair success 1;
+- a memory is not loaded: the stage fails, repair reads the address from a
+  LangGraph `store`, and `record_skill` logs which document was used. The same
+  address is available from a new `thread_id` under the same user namespace;
+- `destination` drifts from `correct_address`: a `StageSpec` predicate detects
+  the mismatch, records expected vs observed, and the repair node restores the
+  anchored address.
+
+Limits, stated plainly: this does not patch Codex, Tesla FSD, or any closed
+agent. It only works when the agent runs on a graph whose nodes write the
+ledger. Machine-checkable conditions can be enforced; semantic correctness
+still needs a test or a human reviewer. `stage_gate` checks
+`harness_repair_count` **before** routing, so if the failing node increments
+that counter, set `max_retries` one higher than the number of repairs you want.
+
 ## How it works
 
 `@harnessed` binds the parsed harness to a `contextvars.ContextVar` for the
@@ -297,7 +321,7 @@ The decorated wrapper also exposes `__harness__`, `__harness_name__` and
 
 ```bash
 pytest -q
-# 111 passed
+# 114 passed
 ```
 
 The integration tests build a real `StateGraph` with two nodes that each call
