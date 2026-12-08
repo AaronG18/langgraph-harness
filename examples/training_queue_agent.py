@@ -112,7 +112,7 @@ def _next_task(state: TrainingState, launcher: MockLauncher) -> str:
     return ""
 
 
-def build_graph(launcher: MockLauncher, store: InMemoryStore):
+def build_graph(launcher, store, *, checkpointer=None):
     def load_memory(state: TrainingState) -> dict:
         items = store.search(("user", "training"))
         if not items:
@@ -282,7 +282,9 @@ def build_graph(launcher: MockLauncher, store: InMemoryStore):
     )
     builder.add_edge("repair_hung", "plan")
     builder.add_edge("repair_launch", "plan")
-    return builder.compile(checkpointer=InMemorySaver(), store=store)
+    return builder.compile(
+        checkpointer=checkpointer or InMemorySaver(), store=store,
+    )
 
 
 def watchdog_tick(state: dict, launcher: MockLauncher) -> dict:
