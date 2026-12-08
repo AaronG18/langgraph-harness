@@ -343,7 +343,11 @@ persistent checkpointer and store (Postgres or SQLite), make launch/retry
 side effects idempotent with operation keys, and run `watchdog_tick` from a
 supervisor that survives the graph process. `tests/test_training_flow.py`
 exercises a compiled `StateGraph` through the hung-job, missing-memory and
-no-free-GPU paths; CI runs it in the dedicated `training-integration` job.
+no-free-GPU paths; `tests/test_production_integration.py` covers a SQLite
+checkpointer/store across a graph restart, a real subprocess launcher with
+operation-key idempotency, and a separate supervisor that kills a hung worker
+and frees its slots. CI runs them in the `training-integration` and
+`production-integration` jobs, both required on `main`.
 
 ## How it works
 
@@ -357,7 +361,7 @@ The decorated wrapper also exposes `__harness__`, `__harness_name__` and
 
 ```bash
 pytest -q
-# 120 passed
+# 123 passed
 ```
 
 The integration tests build a real `StateGraph` with two nodes that each call
