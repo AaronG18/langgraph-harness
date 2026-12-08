@@ -13,7 +13,7 @@ from .context import reset_current_harness, set_current_harness
 from .errors import HarnessViolation
 from .harness import HarnessLike, load_harness
 from .prompts import harness_messages
-from .state import repair_count_of
+from .state import record_deviation, record_stage, repair_count_of, stage_events
 from .validation import validate_output
 
 F = TypeVar("F", bound=Callable[..., Any])
@@ -29,6 +29,7 @@ def harnessed(
     inject_messages: bool = False,
     count_repairs: bool = False,
     name: str | None = None,
+    stage: str | None = None,
 ) -> Callable[[F], F]:
     """Bind a HARNESS to a LangGraph node.
 
@@ -47,6 +48,8 @@ def harnessed(
             ``harness_repair_count`` in the returned state. Combine it with
             ``harness_gate(max_retries=...)`` so a repair loop stops with a
             destination of your choice instead of hitting ``recursion_limit``.
+        stage: Optional stage name. With ``validate=True``, each validated attempt
+            appends a stage outcome and, on failure, a deviation record to state.
         name: Node name used in error messages (defaults to the function name).
 
     Returns:
@@ -83,6 +86,8 @@ def harnessed(
                     on_violation,
                     state=args[0] if args else None,
                     count_repairs=count_repairs,
+                    stage=stage,
+                    node=node_name,
                 )
 
             wrapper: Any = async_wrapper
@@ -104,6 +109,8 @@ def harnessed(
                     on_violation,
                     state=args[0] if args else None,
                     count_repairs=count_repairs,
+                    stage=stage,
+                    node=node_name,
                 )
 
             wrapper = sync_wrapper
@@ -177,8 +184,10 @@ def _maybe_validate(
     *,
     state: Any = None,
     count_repairs: bool = False,
+    stage: str | None = None,
+    node: str | None = None,
 ) -> Any:
-    del node_name  # kept for a clearer signature / future messages
+    del node_name  # kept in the signature for existing callers; node carries the label
     if not validate:
         return result
 
@@ -187,12 +196,21 @@ def _maybe_validate(
         return result
 
     report = validate_output(text, parsed)
+    attempt = len(stage_events(state, stage)) + 1 if stage else 1
+
     if report.ok:
         # The node now complies. Clear the violations that a previous attempt left
         # in state; otherwise harness_gate() would keep seeing them and route back
         # to the repair node forever.
+        extra: dict[str, Any] = {}
         if isinstance(state, dict) and state.get("harness_violations"):
-            patched = _merge_update(result, {"harness_violations": []})
+            extra["harness_violations"] = []
+        if stage:
+            extra.update(record_stage(
+                state, stage, status="passed", attempt=attempt, node=node,
+            ))
+        if extra:
+            patched = _merge_update(result, extra)
             if patched is not None:
                 return patched
         return result
@@ -202,10 +220,22 @@ def _maybe_validate(
 
     # "record" means "these are the violations of THIS attempt": overwrite rather
     # than append, so a later compliant attempt can clear them.
-    extra: dict[str, Any] = {"harness_violations": report.as_dicts()}
+    extra = {"harness_violations": report.as_dicts()}
     if count_repairs:
         history = state if isinstance(state, dict) else {}
         extra["harness_repair_count"] = repair_count_of(history) + 1
+    if stage:
+        failed = [violation.rule_id for violation in report.violations]
+        extra.update(record_stage(
+            state, stage, status="failed", attempt=attempt,
+            rule_ids=failed, node=node,
+        ))
+        observed = "; ".join(violation.message for violation in report.violations)
+        extra.update(record_deviation(
+            state, stage=stage, expected="no hard-rule violations",
+            observed=observed, rule_id=failed[0] if failed else None,
+            attempt=attempt,
+        ))
 
     patched = _merge_update(result, extra)
     if patched is None:
