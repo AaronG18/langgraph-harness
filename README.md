@@ -201,7 +201,8 @@ parse_harness(text, name=...)          # same, functional form
 load_harness(str | Path | Harness)     # resolve any of the three
 load_harnesses(dir) -> {key: Harness}  # every .md below dir, keyed by relative path
 
-harnessed(harness, *, validate, on_violation, inject_messages, name)
+harnessed(harness, *, validate, on_violation, inject_messages,
+          count_repairs, name, stage)
 current_harness()                      # inside a harnessed node
 harness_messages() / harness_prompt()  # render to a SystemMessage / str
 
@@ -216,6 +217,15 @@ harness.sections() / harness.rules_in(section)
 harness.coverage() -> Coverage(total, hard, advisory,
                                machine_checkable, prose_only, by_section)
 harness.diff(other) -> HarnessDiff(added, removed, changed)   # .format() / .as_dict()
+
+StageSpec(name, evidence=(), rule_ids=(), check=None)
+evaluate_stage(spec, state, report=None) -> StageReport
+stage_gate(stage, on_fail, otherwise=END, max_retries=None, on_exhausted=END)
+
+record_stage(state, stage, status, ...) / record_deviation(state, ...)
+record_skill(state, name, ...) / stage_status_of(state, stage)
+audit_state(state, plan, harness=None) -> metrics dict
+format_audit(payload) -> text report
 
 validate_output(text, harness, sections=None) -> Report(violations, warnings)
 ```
@@ -239,6 +249,8 @@ langgraph-harness init harnesses/planner.md            # starter document with s
 langgraph-harness diff old.md new.md                   # 0 identical / 1 different / 2 error
 langgraph-harness coverage guard.md                    # which rules a validator can enforce
 langgraph-harness coverage guard.md --json             # same report as JSON
+langgraph-harness audit state.json --plan plan,build,test
+langgraph-harness audit state.json --plan plan,build --harness guard.md --json
 ```
 
 `python -m langgraph_harness ...` is equivalent when the console script is not on
@@ -248,6 +260,30 @@ langgraph-harness coverage guard.md --json             # same report as JSON
 `[forbid=...]` is machine-checkable; a rule without either can only be read by the
 model. The report splits the counts by `##` section, so an author can see exactly
 where a prose-only rule should gain an annotation before it is trusted as a guard.
+
+## Stage ledger and self-repair
+
+A SKILL/RULE that says "do steps 1 to 5" is still prose until each step has an
+exit criterion. `StageSpec` turns a step into evidence keys that must be present
+in state, an optional predicate, and the rule ids whose report must be clean.
+`@harnessed(..., stage="plan")` appends every validated attempt to
+`harness_stages`, and appends failures to `harness_deviations`. Loading a
+document is recorded through `record_skill`.
+
+`stage_gate("plan", on_fail="repair", max_retries=1, on_exhausted="escalate")`
+reads the ledger: a passed stage advances; a failed or missing stage goes to the
+repair node until the bound is reached; then it goes to `on_exhausted` or an
+`interrupt()` for a human decision. The repair node must receive the specific
+failed rule text and evidence, not a generic "try again" instruction.
+
+`audit_state(state, plan)` computes `compliance_rate`, `first_pass_rate`,
+`repair_success_rate`, `escape_rate`, `skill_loads` and `stage_events` from that
+ledger. First-pass and final success are reported separately so a repair loop
+cannot inflate first-pass accuracy.
+
+LangGraph writes checkpoints at super-step boundaries and restarts a whole node
+after a retry or resume. Side effects before a stage boundary therefore have to
+be idempotent, or wrapped as a separate node / `task`.
 
 ## How it works
 
@@ -261,7 +297,7 @@ The decorated wrapper also exposes `__harness__`, `__harness_name__` and
 
 ```bash
 pytest -q
-# 103 passed
+# 111 passed
 ```
 
 The integration tests build a real `StateGraph` with two nodes that each call
