@@ -191,6 +191,25 @@ def build_graph(launcher: MockLauncher, store: InMemoryStore):
             "gpus_free": launcher.free_gpus(),
         }
 
+    def repair_launch(state: TrainingState) -> dict:
+        """Demo repair: skip a task that cannot get its GPUs.
+
+        A production adapter should instead wait for a free slot or reload the
+        model with the right shard count; the point here is that a failed
+        preflight must never fall through to `watch` with an empty job id.
+        """
+        name = state["next_task"]
+        return {
+            **record_stage(
+                state, f"launch:{name}", status="passed", attempt=2,
+                evidence={"skipped": True},
+            ),
+            "job_status": "skipped",
+            "job_id": "",
+            "gpus_free": launcher.free_gpus(),
+            "done": [*state.get("done", []), name],
+        }
+
     def watch(state: TrainingState) -> dict:
         name = state["next_task"]
         job_id = state["job_id"]
@@ -241,6 +260,7 @@ def build_graph(launcher: MockLauncher, store: InMemoryStore):
     builder.add_node("launch", launch)
     builder.add_node("watch", watch)
     builder.add_node("repair_hung", repair_hung)
+    builder.add_node("repair_launch", repair_launch)
 
     builder.add_edge(START, "load_memory")
     builder.add_conditional_edges(
@@ -252,12 +272,16 @@ def build_graph(launcher: MockLauncher, store: InMemoryStore):
     builder.add_conditional_edges(
         "plan", lambda s: "launch" if s.get("next_task") else END,
     )
-    builder.add_edge("launch", "watch")
+    builder.add_conditional_edges(
+        "launch",
+        lambda s: "watch" if s.get("job_id") else "repair_launch",
+    )
     builder.add_conditional_edges(
         "watch",
         lambda s: "plan" if s.get("job_status") == "succeeded" else "repair_hung",
     )
     builder.add_edge("repair_hung", "plan")
+    builder.add_edge("repair_launch", "plan")
     return builder.compile(checkpointer=InMemorySaver(), store=store)
 
 
