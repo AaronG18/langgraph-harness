@@ -18,6 +18,7 @@ from pathlib import Path
 
 from .errors import HarnessError
 from .harness import Harness
+from .stages import audit_state, format_audit
 from .validation import Report, validate_output
 
 EXIT_OK = 0
@@ -112,6 +113,24 @@ def _cmd_diff(args: argparse.Namespace) -> int:
     return EXIT_OK if result.is_empty else EXIT_VIOLATION
 
 
+def _cmd_audit(args: argparse.Namespace) -> int:
+    try:
+        state = json.loads(_read_text(args.state))
+    except json.JSONDecodeError as exc:
+        raise HarnessError(f"state file is not valid JSON: {exc}") from exc
+    if not isinstance(state, dict):
+        raise HarnessError("state file must contain a JSON object")
+
+    plan = [item.strip() for item in args.plan.split(",") if item.strip()]
+    harness = Harness.from_file(args.harness) if args.harness else None
+    payload = audit_state(state, plan, harness=harness)
+    if args.json:
+        print(json.dumps(payload, indent=2, sort_keys=True))
+    else:
+        print(format_audit(payload))
+    return EXIT_OK
+
+
 def _cmd_init(args: argparse.Namespace) -> int:
     target = args.path
     fallback = Path(target).stem if target not in ("", "-") else "plan"
@@ -174,6 +193,13 @@ def build_parser() -> argparse.ArgumentParser:
     diff.add_argument("new", help="the current harness")
     diff.add_argument("--json", action="store_true", help="emit a JSON report")
     diff.set_defaults(func=_cmd_diff)
+
+    audit = sub.add_parser("audit", help="measure stage compliance and repair from a state JSON")
+    audit.add_argument("state", help="state JSON file; '-' or omitted reads stdin")
+    audit.add_argument("--plan", required=True, help="comma-separated planned stage names")
+    audit.add_argument("--harness", help="optional harness file to include rule coverage")
+    audit.add_argument("--json", action="store_true", help="emit a JSON report")
+    audit.set_defaults(func=_cmd_audit)
 
     init = sub.add_parser("init", help="write a starter harness document with sections")
     init.add_argument("path", nargs="?", default="harness.md", help="where to write it; '-' prints to stdout")

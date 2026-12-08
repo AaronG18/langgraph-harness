@@ -38,17 +38,33 @@ from .harness import (
     parse_harness,
 )
 from .prompts import harness_messages, harness_prompt
+from .stages import (
+    StageReport,
+    StageSpec,
+    audit_state,
+    evaluate_stage,
+    format_audit,
+    stage_gate,
+)
 from .state import (
     HarnessState,
+    deviation_events,
     harness_of,
+    record_deviation,
     record_repair_attempt,
+    record_skill,
+    record_stage,
     repair_count_of,
+    skill_events,
+    stage_events,
+    stage_of,
+    stage_status_of,
     violations_of,
     with_harness,
 )
 from .validation import Report, Violation, validate_output
 
-__version__ = "0.8.0"
+__version__ = "0.9.0"
 
 __all__ = [
     # parsing
@@ -73,8 +89,23 @@ __all__ = [
     "with_harness",
     "repair_count_of",
     "record_repair_attempt",
+    "stage_events",
+    "stage_of",
+    "stage_status_of",
+    "record_stage",
+    "record_deviation",
+    "record_skill",
+    "deviation_events",
+    "skill_events",
     # edge form
     "harness_gate",
+    "stage_gate",
+    # stage plans and audit
+    "StageSpec",
+    "StageReport",
+    "evaluate_stage",
+    "audit_state",
+    "format_audit",
     # validation
     "validate_output",
     "Report",
