@@ -108,6 +108,54 @@ class HarnessDiff:
 
 
 @dataclass(frozen=True, slots=True)
+class Coverage:
+    """How much of a harness can actually be machine-enforced.
+
+    A rule carrying ``[require=...]`` or ``[forbid=...]`` can be checked by
+    :func:`langgraph_harness.validate_output`. A rule without either annotation
+    is prose only: the model sees it, but no code can prove it was followed.
+    Counting both makes the gap explicit instead of leaving it to intuition.
+    """
+
+    total: int
+    hard: int
+    advisory: int
+    machine_checkable: int
+    prose_only: int
+    by_section: dict[str, dict[str, int]]
+
+    @property
+    def checkable_ratio(self) -> float:
+        """Fraction of rules that carry a machine-checkable annotation."""
+        return self.machine_checkable / self.total if self.total else 0.0
+
+    def as_dict(self) -> dict[str, object]:
+        return {
+            "total": self.total,
+            "hard": self.hard,
+            "advisory": self.advisory,
+            "machine_checkable": self.machine_checkable,
+            "prose_only": self.prose_only,
+            "checkable_ratio": round(self.checkable_ratio, 3),
+            "by_section": self.by_section,
+        }
+
+    def format(self) -> str:
+        lines = [
+            f"rules: {self.total} (hard {self.hard}, advisory {self.advisory})",
+            f"machine-checkable: {self.machine_checkable}/{self.total} ({self.checkable_ratio:.0%})",
+            f"prose-only: {self.prose_only}",
+        ]
+        for section, counts in self.by_section.items():
+            name = section or "(top level)"
+            lines.append(
+                f"  {name}: {counts['total']} rules, "
+                f"{counts['machine_checkable']} checkable, {counts['prose_only']} prose-only"
+            )
+        return "\n".join(lines)
+
+
+@dataclass(frozen=True, slots=True)
 class Harness:
     """A parsed harness document."""
 
@@ -151,6 +199,31 @@ class Harness:
     def rules_in(self, section: str) -> tuple[Rule, ...]:
         """Return the rules of one section; ``""`` means before the first heading."""
         return tuple(rule for rule in self.rules if rule.section == section)
+
+    def coverage(self) -> Coverage:
+        """Count how many rules a validator can actually enforce.
+
+        The counts are split by section so a SKILL/RULE author can see which
+        part of the document is prose only and add an annotation where a
+        machine check is wanted.
+        """
+        by_section: dict[str, dict[str, int]] = {}
+        for rule in self.rules:
+            bucket = by_section.setdefault(
+                rule.section, {"total": 0, "machine_checkable": 0, "prose_only": 0}
+            )
+            bucket["total"] += 1
+            key = "machine_checkable" if (rule.require or rule.forbid) else "prose_only"
+            bucket[key] += 1
+
+        return Coverage(
+            total=len(self.rules),
+            hard=sum(1 for rule in self.rules if rule.is_hard),
+            advisory=sum(1 for rule in self.rules if not rule.is_hard),
+            machine_checkable=sum(1 for rule in self.rules if rule.require or rule.forbid),
+            prose_only=sum(1 for rule in self.rules if not (rule.require or rule.forbid)),
+            by_section=by_section,
+        )
 
     def diff(self, other: "Harness") -> HarnessDiff:
         """Return the changes needed to turn this harness into ``other``.

@@ -87,6 +87,17 @@ def _cmd_prompt(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _cmd_coverage(args: argparse.Namespace) -> int:
+    harness = Harness.from_file(args.harness, name=args.name)
+    result = harness.coverage()
+    if args.json:
+        print(json.dumps({"harness": harness.name, **result.as_dict()},
+                         indent=2, sort_keys=True))
+    else:
+        print(result.format())
+    return EXIT_OK
+
+
 def _cmd_diff(args: argparse.Namespace) -> int:
     old = Harness.from_file(args.old)
     new = Harness.from_file(args.new)
@@ -149,6 +160,14 @@ def build_parser() -> argparse.ArgumentParser:
     prompt.add_argument("harness", help="path to the harness Markdown file")
     prompt.add_argument("--name", help="override the harness name")
     prompt.set_defaults(func=_cmd_prompt)
+
+    coverage = sub.add_parser(
+        "coverage", help="report which rules a validator can actually enforce"
+    )
+    coverage.add_argument("harness", help="path to the harness Markdown file")
+    coverage.add_argument("--name", help="override the harness name in JSON output")
+    coverage.add_argument("--json", action="store_true", help="emit a JSON report")
+    coverage.set_defaults(func=_cmd_coverage)
 
     diff = sub.add_parser("diff", help="compare two harness files (exit 1 when they differ)")
     diff.add_argument("old", help="the previous harness")
