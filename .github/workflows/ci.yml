@@ -34,3 +34,15 @@ jobs:
         run: pytest -q tests/test_training_flow.py tests/test_training_example.py
       - name: Run the example end to end
         run: python examples/training_queue_agent.py
+
+  production-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --upgrade pip
+      - run: pip install -e ".[dev]"
+      - name: SQLite persistence, real processes and supervisor
+        run: pytest -q tests/test_production_integration.py
