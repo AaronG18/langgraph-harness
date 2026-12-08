@@ -213,6 +213,8 @@ harness_gate(on_violation="repair", otherwise=END,
              max_retries=None, on_exhausted=END, sections=None)
 
 harness.sections() / harness.rules_in(section)
+harness.coverage() -> Coverage(total, hard, advisory,
+                               machine_checkable, prose_only, by_section)
 harness.diff(other) -> HarnessDiff(added, removed, changed)   # .format() / .as_dict()
 
 validate_output(text, harness, sections=None) -> Report(violations, warnings)
@@ -235,10 +237,17 @@ langgraph-harness check guard.md output.txt --section "Output format"
 langgraph-harness prompt guard.md                      # what the node receives
 langgraph-harness init harnesses/planner.md            # starter document with sections
 langgraph-harness diff old.md new.md                   # 0 identical / 1 different / 2 error
+langgraph-harness coverage guard.md                    # which rules a validator can enforce
+langgraph-harness coverage guard.md --json             # same report as JSON
 ```
 
 `python -m langgraph_harness ...` is equivalent when the console script is not on
-`PATH`. The JSON form is stable: `{harness, ok, violations[], warnings[]}`.
+`PATH`. The JSON form for `check` is stable: `{harness, ok, violations[], warnings[]}`.
+
+`coverage` makes SKILL/RULE quality measurable. A rule with `[require=...]` or
+`[forbid=...]` is machine-checkable; a rule without either can only be read by the
+model. The report splits the counts by `##` section, so an author can see exactly
+where a prose-only rule should gain an annotation before it is trusted as a guard.
 
 ## How it works
 
@@ -252,7 +261,7 @@ The decorated wrapper also exposes `__harness__`, `__harness_name__` and
 
 ```bash
 pytest -q
-# 97 passed
+# 103 passed
 ```
 
 The integration tests build a real `StateGraph` with two nodes that each call
