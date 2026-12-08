@@ -302,12 +302,40 @@ the wrong parking lot for four days":
   the mismatch, records expected vs observed, and the repair node restores the
   anchored address.
 
-Limits, stated plainly: this does not patch Codex, Tesla FSD, or any closed
-agent. It only works when the agent runs on a graph whose nodes write the
-ledger. Machine-checkable conditions can be enforced; semantic correctness
+Limits, stated plainly: this does not patch a closed coding agent, a closed
+vehicle UI, or any closed product. It only works when the agent runs on a graph
+whose nodes write the ledger. Machine-checkable conditions can be enforced; semantic correctness
 still needs a test or a human reviewer. `stage_gate` checks
 `harness_repair_count` **before** routing, so if the failing node increments
 that counter, set `max_retries` one higher than the number of repairs you want.
+
+## Use case: keeping an 8-GPU training queue alive
+
+A closed-source coding agent can write the launch script, but it cannot expose
+its internal task state. When a training job hangs, the agent has no hook to
+notice, so all GPUs sit idle. The fix is not a better prompt; it is moving the
+queue into a graph you control.
+
+`examples/training_queue_agent.py` is a runnable mock of that setup:
+
+- the training policy is loaded from a LangGraph Store and must produce
+  `memory_loaded` evidence;
+- a `StageSpec` checks the shard count and free GPU count before launch;
+- every step is appended to the `HarnessState` ledger;
+- a hung job is recorded as a deviation, its GPUs are released, and the next
+  task runs;
+- `audit_state` reports compliance, first-pass and repair rates.
+
+```bash
+python examples/training_queue_agent.py
+```
+
+The demo ends with `gpus_free=8`, both tasks in `done`, one deviation on
+`watch:train_a`, `compliance_rate=1.0`, `first_pass_rate=0.833` and
+`repair_success_rate=1.0`. The closed agent can keep writing code; this graph
+owns task state, memory and the watchdog. A production adapter only needs
+`launch`/`status`/`release`; `watchdog_tick` is the external hook a cron or
+supervisor calls when the graph process itself is idle.
 
 ## How it works
 
@@ -321,7 +349,7 @@ The decorated wrapper also exposes `__harness__`, `__harness_name__` and
 
 ```bash
 pytest -q
-# 114 passed
+# 116 passed
 ```
 
 The integration tests build a real `StateGraph` with two nodes that each call
