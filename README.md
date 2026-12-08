@@ -337,6 +337,14 @@ owns task state, memory and the watchdog. A production adapter only needs
 `launch`/`status`/`release`; `watchdog_tick` is the external hook a cron or
 supervisor calls when the graph process itself is idle.
 
+The example is a tested template, not a production deployment. Before using it
+on a real 8-GPU queue: replace `MockLauncher` with the real launcher, use a
+persistent checkpointer and store (Postgres or SQLite), make launch/retry
+side effects idempotent with operation keys, and run `watchdog_tick` from a
+supervisor that survives the graph process. `tests/test_training_flow.py`
+exercises a compiled `StateGraph` through the hung-job, missing-memory and
+no-free-GPU paths; CI runs it in the dedicated `training-integration` job.
+
 ## How it works
 
 `@harnessed` binds the parsed harness to a `contextvars.ContextVar` for the
@@ -349,7 +357,7 @@ The decorated wrapper also exposes `__harness__`, `__harness_name__` and
 
 ```bash
 pytest -q
-# 116 passed
+# 120 passed
 ```
 
 The integration tests build a real `StateGraph` with two nodes that each call
