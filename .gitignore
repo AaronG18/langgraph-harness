@@ -9,3 +9,6 @@ dist/
 build/
 .coverage
 htmlcov/
+
+# Personal paper drafts are local only
+/paper/
