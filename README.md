@@ -354,6 +354,13 @@ the returned thread state plus server logs (`Background run succeeded`,
 `training-integration`, `production-integration` and `server-e2e`, all
 required on `main`.
 
+## Paper
+
+"From Prompted Rules to Auditable Stages: Measuring and Repairing Skill/Rule
+Compliance in LangGraph Agents." The arXiv-ready LaTeX source, plain-text
+abstract and submission metadata are in `paper/`. The manuscript reports the
+same artifact, test layers and controlled 8-GPU scenario as this README.
+
 ## How it works
 
 `@harnessed` binds the parsed harness to a `contextvars.ContextVar` for the
