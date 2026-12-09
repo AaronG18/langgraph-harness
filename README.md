@@ -357,9 +357,10 @@ required on `main`.
 ## Paper
 
 "From Prompted Rules to Auditable Stages: Measuring and Repairing Skill/Rule
-Compliance in LangGraph Agents." The arXiv-ready LaTeX source, plain-text
-abstract and submission metadata are in `paper/`. The manuscript reports the
-same artifact, test layers and controlled 8-GPU scenario as this README.
+Compliance in LangGraph Agents." The first JOT-style draft, official `jot.cls`,
+cover letter and submission checklist are in `paper/jot/`; a generic article
+version and abstract are in `paper/`. The manuscript reports the same artifact,
+test layers and controlled 8-GPU scenario as this README.
 
 ## How it works
 
