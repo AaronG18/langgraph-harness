@@ -1,0 +1,6 @@
+{
+  "dependencies": ["../.."],
+  "graphs": {
+    "training": "./service_graph.py:graph"
+  }
+}
