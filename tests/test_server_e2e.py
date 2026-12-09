@@ -126,8 +126,8 @@ def test_agent_server_runs_training_graph_and_logs_success(tmp_path):
         assert metrics["escape_rate"] == 0.0
 
         logs = _tail(log, 12000)
+        assert "Starting background run" in logs
         assert "Background run succeeded" in logs
-        assert "graph_id=training" in logs
         assert "Traceback" not in logs
         assert "GraphLoadError" not in logs
     finally:
