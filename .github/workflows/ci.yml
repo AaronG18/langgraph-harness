@@ -46,3 +46,17 @@ jobs:
       - run: pip install -e ".[dev]"
       - name: SQLite persistence, real processes and supervisor
         run: pytest -q tests/test_production_integration.py
+
+  server-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --upgrade pip
+      - run: pip install -e ".[dev,e2e]"
+      - name: Start LangGraph Agent Server and verify logs/state
+        run: pytest -q tests/test_server_e2e.py
+        env:
+          RUN_SERVER_E2E: "1"

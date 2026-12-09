@@ -346,8 +346,13 @@ exercises a compiled `StateGraph` through the hung-job, missing-memory and
 no-free-GPU paths; `tests/test_production_integration.py` covers a SQLite
 checkpointer/store across a graph restart, a real subprocess launcher with
 operation-key idempotency, and a separate supervisor that kills a hung worker
-and frees its slots. CI runs them in the `training-integration` and
-`production-integration` jobs, both required on `main`.
+and frees its slots. `tests/test_server_e2e.py` starts the real
+`langgraph dev` Agent Server, imports this package through a graph module,
+runs the scenario over HTTP with `POST /threads/{id}/runs/wait`, and asserts
+the returned thread state plus server logs (`Background run succeeded`,
+`graph_id=training`, no traceback). CI runs the three jobs
+`training-integration`, `production-integration` and `server-e2e`, all
+required on `main`.
 
 ## How it works
 
@@ -361,7 +366,7 @@ The decorated wrapper also exposes `__harness__`, `__harness_name__` and
 
 ```bash
 pytest -q
-# 123 passed
+# 123 passed, 1 skipped (the real server E2E; use RUN_SERVER_E2E=1)
 ```
 
 The integration tests build a real `StateGraph` with two nodes that each call
