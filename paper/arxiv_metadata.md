@@ -1,4 +1,7 @@
-# arXiv metadata
+# Archived arXiv metadata
+
+**Status: archived only. arXiv submission is no longer planned; the current
+target is JOT. See `paper/jot/README.md`.**
 
 - **Title:** From Prompted Rules to Auditable Stages: Measuring and Repairing Skill/Rule Compliance in LangGraph Agents
 - **Authors:** Yuxiang Gao (Independent Researcher; GitHub: AaronG18)
