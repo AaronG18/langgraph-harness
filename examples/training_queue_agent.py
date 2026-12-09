@@ -112,7 +112,7 @@ def _next_task(state: TrainingState, launcher: MockLauncher) -> str:
     return ""
 
 
-def build_graph(launcher, store, *, checkpointer=None):
+def build_graph(launcher, store, *, checkpointer=None, server_managed=False):
     def load_memory(state: TrainingState) -> dict:
         items = store.search(("user", "training"))
         if not items:
@@ -282,6 +282,9 @@ def build_graph(launcher, store, *, checkpointer=None):
     )
     builder.add_edge("repair_hung", "plan")
     builder.add_edge("repair_launch", "plan")
+    if server_managed:
+        # LangGraph API owns persistence; a custom checkpointer/store is rejected.
+        return builder.compile()
     return builder.compile(
         checkpointer=checkpointer or InMemorySaver(), store=store,
     )
