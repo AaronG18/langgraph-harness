@@ -354,14 +354,6 @@ the returned thread state plus server logs (`Background run succeeded`,
 `training-integration`, `production-integration` and `server-e2e`, all
 required on `main`.
 
-## Paper
-
-"From Prompted Rules to Auditable Stages: Measuring and Repairing Skill/Rule
-Compliance in LangGraph Agents." The first JOT-style draft, official `jot.cls`,
-cover letter and submission checklist are in `paper/jot/`; a generic article
-version and abstract are in `paper/`. The manuscript reports the same artifact,
-test layers and controlled 8-GPU scenario as this README.
-
 ## How it works
 
 `@harnessed` binds the parsed harness to a `contextvars.ContextVar` for the
