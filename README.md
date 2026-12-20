@@ -249,6 +249,7 @@ langgraph-harness init harnesses/planner.md            # starter document with s
 langgraph-harness diff old.md new.md                   # 0 identical / 1 different / 2 error
 langgraph-harness coverage guard.md                    # which rules a validator can enforce
 langgraph-harness coverage guard.md --json             # same report as JSON
+langgraph-harness coverage guard.md --suggest           # also propose annotations for prose-only rules
 langgraph-harness audit state.json --plan plan,build,test
 langgraph-harness audit state.json --plan plan,build --harness guard.md --json
 ```
@@ -260,6 +261,15 @@ langgraph-harness audit state.json --plan plan,build --harness guard.md --json
 `[forbid=...]` is machine-checkable; a rule without either can only be read by the
 model. The report splits the counts by `##` section, so an author can see exactly
 where a prose-only rule should gain an annotation before it is trusted as a guard.
+
+`coverage --suggest` goes one step further: for prose-only rules whose wording
+states an unambiguous shape, it prints a ready-to-paste annotation and the reason.
+Today it recognises "return/respond with JSON" and "cite/include a source".
+It is deliberately conservative: word-count limits and "do not mention X" need
+domain-specific regexes and are left for the author, because a wrong suggestion
+is worse than none. Nothing is rewritten automatically — the author reviews and
+pastes the proposed annotation. From Python, `suggest_annotations(harness)`
+returns `Suggestion` objects with the same fields as the JSON output.
 
 ## Stage ledger and self-repair
 

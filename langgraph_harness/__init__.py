@@ -33,9 +33,11 @@ from .harness import (
     Harness,
     HarnessDiff,
     Rule,
+    Suggestion,
     load_harness,
     load_harnesses,
     parse_harness,
+    suggest_annotations,
 )
 from .prompts import harness_messages, harness_prompt
 from .stages import (
@@ -64,7 +66,7 @@ from .state import (
 )
 from .validation import Report, Violation, validate_output
 
-__version__ = "0.9.0"
+__version__ = "0.10.0"
 
 __all__ = [
     # parsing
@@ -72,6 +74,8 @@ __all__ = [
     "HarnessDiff",
     "Coverage",
     "Rule",
+    "Suggestion",
+    "suggest_annotations",
     "load_harness",
     "load_harnesses",
     "parse_harness",

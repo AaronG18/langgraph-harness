@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 from .errors import HarnessError
-from .harness import Harness
+from .harness import Harness, suggest_annotations
 from .stages import audit_state, format_audit
 from .validation import Report, validate_output
 
@@ -92,10 +92,20 @@ def _cmd_coverage(args: argparse.Namespace) -> int:
     harness = Harness.from_file(args.harness, name=args.name)
     result = harness.coverage()
     if args.json:
-        print(json.dumps({"harness": harness.name, **result.as_dict()},
-                         indent=2, sort_keys=True))
+        payload = {"harness": harness.name, **result.as_dict()}
+        if args.suggest:
+            payload["suggestions"] = [s.as_dict() for s in suggest_annotations(harness)]
+        print(json.dumps(payload, indent=2, sort_keys=True))
     else:
         print(result.format())
+        if args.suggest:
+            suggestions = suggest_annotations(harness)
+            print(f"\nsuggested annotations ({len(suggestions)}):")
+            if suggestions:
+                for suggestion in suggestions:
+                    print(suggestion.format())
+            else:
+                print("  none")
     return EXIT_OK
 
 
@@ -185,6 +195,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     coverage.add_argument("harness", help="path to the harness Markdown file")
     coverage.add_argument("--name", help="override the harness name in JSON output")
+    coverage.add_argument("--suggest", action="store_true", help="also suggest annotations for prose-only rules")
     coverage.add_argument("--json", action="store_true", help="emit a JSON report")
     coverage.set_defaults(func=_cmd_coverage)
 
