@@ -64,9 +64,20 @@ from .state import (
     violations_of,
     with_harness,
 )
+from .triage import (
+    KNOWN_GATED_REPOS,
+    Signal,
+    TriageVerdict,
+    check_gated_repo,
+    classify_test_failure,
+    detect_placeholder_pr,
+    detect_soft_claims,
+    detect_soft_decline,
+    triage_issue,
+)
 from .validation import Report, Violation, validate_output
 
-__version__ = "0.10.0"
+__version__ = "0.11.0"
 
 __all__ = [
     # parsing
@@ -110,6 +121,16 @@ __all__ = [
     "evaluate_stage",
     "audit_state",
     "format_audit",
+    # triage (issue pre-check heuristics)
+    "triage_issue",
+    "Signal",
+    "TriageVerdict",
+    "KNOWN_GATED_REPOS",
+    "detect_soft_claims",
+    "detect_soft_decline",
+    "detect_placeholder_pr",
+    "check_gated_repo",
+    "classify_test_failure",
     # validation
     "validate_output",
     "Report",

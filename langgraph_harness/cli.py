@@ -19,6 +19,7 @@ from pathlib import Path
 from .errors import HarnessError
 from .harness import Harness, suggest_annotations
 from .stages import audit_state, format_audit
+from .triage import triage_issue
 from .validation import Report, validate_output
 
 EXIT_OK = 0
@@ -141,6 +142,34 @@ def _cmd_audit(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _cmd_triage(args: argparse.Namespace) -> int:
+    """Pre-check an issue from a JSON blob; exit 1 when it should be skipped."""
+    try:
+        data = json.loads(_read_text(args.issue))
+    except json.JSONDecodeError as exc:
+        raise HarnessError(f"issue file is not valid JSON: {exc}") from exc
+    if not isinstance(data, dict):
+        raise HarnessError("issue file must contain a JSON object")
+
+    number = data.get("number")
+    if not isinstance(number, int) or isinstance(number, bool):
+        raise HarnessError("issue JSON must have an integer 'number'")
+
+    verdict = triage_issue(
+        issue_number=number,
+        body=data.get("body") or "",
+        comments=data.get("comments") or (),
+        pr_numbers=data.get("pr_numbers") or (),
+        repo=data.get("repo") or "",
+        test_log=data.get("test_log"),
+    )
+    if args.json:
+        print(json.dumps(verdict.as_dict(), indent=2, sort_keys=True))
+    else:
+        print(verdict.format())
+    return EXIT_OK if verdict.eligible else EXIT_VIOLATION
+
+
 def _cmd_init(args: argparse.Namespace) -> int:
     target = args.path
     fallback = Path(target).stem if target not in ("", "-") else "plan"
@@ -211,6 +240,15 @@ def build_parser() -> argparse.ArgumentParser:
     audit.add_argument("--harness", help="optional harness file to include rule coverage")
     audit.add_argument("--json", action="store_true", help="emit a JSON report")
     audit.set_defaults(func=_cmd_audit)
+
+    triage = sub.add_parser(
+        "triage", help="pre-check an issue JSON; exit 1 when it should be skipped"
+    )
+    triage.add_argument(
+        "issue", nargs="?", help="JSON file with number/body/comments/pr_numbers/repo/test_log; '-' reads stdin"
+    )
+    triage.add_argument("--json", action="store_true", help="emit a JSON verdict")
+    triage.set_defaults(func=_cmd_triage)
 
     init = sub.add_parser("init", help="write a starter harness document with sections")
     init.add_argument("path", nargs="?", default="harness.md", help="where to write it; '-' prints to stdout")
