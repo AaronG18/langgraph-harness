@@ -156,6 +156,88 @@ class Coverage:
 
 
 @dataclass(frozen=True, slots=True)
+class Suggestion:
+    """A concrete annotation a SKILL/RULE author could add to a prose-only rule.
+
+    ``confidence`` is ``high`` only when the rule text states a checkable shape
+    unambiguously (for example "return a JSON object"). Suggestions are advice:
+    nothing is rewritten automatically, and the author decides whether the
+    proposed regex matches the intent.
+    """
+
+    rule_id: str
+    section: str
+    level: str
+    rule_text: str
+    annotation: str
+    reason: str
+    confidence: str = "high"
+
+    def as_dict(self) -> dict[str, str]:
+        return {
+            "rule_id": self.rule_id,
+            "section": self.section,
+            "level": self.level,
+            "rule_text": self.rule_text,
+            "annotation": self.annotation,
+            "reason": self.reason,
+            "confidence": self.confidence,
+        }
+
+    def format(self) -> str:
+        label = f"({self.section}) " if self.section else ""
+        return f"{label}[{self.level}] {self.rule_text}\n    add {self.annotation} -- {self.reason}"
+
+
+# Each detector maps a prose pattern to a ready-to-paste annotation. They are
+# deliberately narrow: a wrong suggestion is worse than no suggestion, because
+# an author may paste it and believe the rule is now guarded. Only shapes whose
+# regex is unambiguous across domains are included here; word-count limits and
+# "do not mention X" rules need domain-specific wording and are left to the
+# author.
+_SUGGESTION_PATTERNS: tuple[tuple[re.Pattern[str], str, str], ...] = (
+    (
+        re.compile(r"\b(?:return|respond with|output|produce)\b[^.]*\bJSON\b", re.IGNORECASE),
+        r'[require=\{\s*"]',
+        "the rule asks for a JSON object",
+    ),
+    (
+        re.compile(r"\b(?:cite|include|provide)\b[^.]*\b(?:source|evidence)\b", re.IGNORECASE),
+        r"[require=\[source:[A-Za-z0-9_-]+\]]",
+        "the rule asks for a source citation",
+    ),
+)
+
+
+def suggest_annotations(harness: Harness) -> tuple[Suggestion, ...]:
+    """Suggest machine-checkable annotations for prose-only rules.
+
+    Only rules that carry neither ``[require=...]`` nor ``[forbid=...]`` are
+    considered. The detectors are intentionally conservative; a rule that
+    needs a domain-specific regex is left for the author to annotate by hand.
+    """
+    suggestions: list[Suggestion] = []
+    for rule in harness.rules:
+        if rule.require or rule.forbid:
+            continue
+        for pattern, annotation, reason in _SUGGESTION_PATTERNS:
+            if pattern.search(rule.text):
+                suggestions.append(
+                    Suggestion(
+                        rule_id=rule.id,
+                        section=rule.section,
+                        level=rule.level,
+                        rule_text=rule.text,
+                        annotation=annotation,
+                        reason=reason,
+                    )
+                )
+                break
+
+    return tuple(suggestions)
+
+
+@dataclass(frozen=True, slots=True)
 class Harness:
     """A parsed harness document."""
 
