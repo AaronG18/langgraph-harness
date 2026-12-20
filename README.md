@@ -227,6 +227,9 @@ record_skill(state, name, ...) / stage_status_of(state, stage)
 audit_state(state, plan, harness=None) -> metrics dict
 format_audit(payload) -> text report
 
+triage_issue(*, issue_number, body="", comments=(), pr_numbers=(), repo="", test_log=None)
+-> TriageVerdict(eligible, signals)
+
 validate_output(text, harness, sections=None) -> Report(violations, warnings)
 ```
 
@@ -252,6 +255,8 @@ langgraph-harness coverage guard.md --json             # same report as JSON
 langgraph-harness coverage guard.md --suggest           # also propose annotations for prose-only rules
 langgraph-harness audit state.json --plan plan,build,test
 langgraph-harness audit state.json --plan plan,build --harness guard.md --json
+langgraph-harness triage issue.json                 # exit 0 eligible / 1 skip / 2 error
+langgraph-harness triage issue.json --json          # machine-readable verdict
 ```
 
 `python -m langgraph_harness ...` is equivalent when the console script is not on
@@ -270,6 +275,13 @@ domain-specific regexes and are left for the author, because a wrong suggestion
 is worse than none. Nothing is rewritten automatically — the author reviews and
 pastes the proposed annotation. From Python, `suggest_annotations(harness)`
 returns `Suggestion` objects with the same fields as the JSON output.
+
+`triage` is a conservative pre-check for OSS issue hunts. It accepts a JSON object
+with `number`, `body`, `comments`, `pr_numbers`, `repo`, and an optional `test_log`.
+It reports soft claims, issue-plus-one/two placeholder PRs, known collaborator-only
+repositories, explicit PR declines, and unambiguous environment-only test failures.
+An eligible verdict means "worth a closer read", not "definitely a bug"; the caller
+still needs to reproduce the report and read the full discussion.
 
 ## Stage ledger and self-repair
 

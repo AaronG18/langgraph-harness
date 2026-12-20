@@ -1,0 +1,364 @@
+"""Issue triage heuristics, distilled from repeated OSS issue hunts.
+
+A hunt usually fails not because the code is hard but because an issue that
+looked clean was not: the author had already claimed it, an automation had
+paired it with a placeholder PR, the repo gates PRs to collaborators, the
+"bug" was a misread of semantics, or a failing test was only an environment
+problem. Each of those was re-discovered by hand in earlier hunts. This module
+turns them into small, conservative, evidence-carrying checks.
+
+The guiding rule is **do not cry wolf**: a signal is emitted only when the
+source text supports it, and every signal keeps the exact fragment that
+triggered it so a human can double-check. The verdict is advice for an agent,
+never a reason to skip reading the issue.
+
+Typical use::
+
+    from langgraph_harness import triage_issue
+
+    verdict = triage_issue(
+        issue_number=5467,
+        body="...",
+        comments=["I'd like to submit a PR"],
+        pr_numbers=[5468],
+        repo="HKUDS/LightRAG",
+    )
+    if not verdict.eligible:
+        print(verdict.format())  # why it was skipped
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+# ---------------------------------------------------------------------------
+# Soft claims: the author/commenter signals intent to do the work themselves.
+# Kept deliberately literal; detect_soft_claims() rejects nearby negation so
+# "I don't want to submit a PR" is not treated as an affirmative claim.
+# ---------------------------------------------------------------------------
+_SOFT_CLAIM_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (
+        re.compile(
+            r"\b(?:i(?:'d| would| will| can|'m| am)?\s+)?"
+            r"(?:like\s+to\s+|happy\s+to\s+|glad\s+to\s+)?"
+            r"(?:submit|open|send|work\s+on|take|handle|fix|implement|write|prepare)\b"
+            r"[^.\n]{0,40}\b(?:a\s+)?pr\b",
+            re.IGNORECASE,
+        ),
+        "author/commenter offered to submit a PR",
+    ),
+    (
+        re.compile(
+            r"\bplease\s+assign\b|\bassign\s+(?:this|it)\s+to\s+me\b", re.IGNORECASE
+        ),
+        "explicit request to be assigned",
+    ),
+    (
+        re.compile(
+            r"\bi\s+have\s+a\s+fix\b|\bfix\s+(?:is\s+)?ready\b|\bpatch\s+attached\b",
+            re.IGNORECASE,
+        ),
+        "a fix or patch already exists",
+    ),
+    (
+        re.compile(
+            r"\bi(?:'m| am)?\s+(?:already\s+)?(?:working\s+on|taking|looking\s+into)\s+(?:this|it)\b",
+            re.IGNORECASE,
+        ),
+        "author/commenter is already working on it",
+    ),
+    (
+        re.compile(
+            r"\binterested\s+in\s+making\s+a\s+pr\s*:\s*yes\b|\b interested\s+in\s+a\s+pr\s*:\s*yes\b",
+            re.IGNORECASE,
+        ),
+        "issue template marks interest in a PR",
+    ),
+    (
+        re.compile(
+            r"\bpr\s+(?:is\s+)?(?:in\s+progress|up|opened|created|ready)\b",
+            re.IGNORECASE,
+        ),
+        "a PR is already in progress",
+    ),
+)
+
+# "No" is the useful opposite: the reporter explicitly ruled out a PR.
+_SOFT_DECLINE_PATTERN = re.compile(
+    r"\b(?:interested\s+in\s+(?:making\s+)?a\s+pr|want\s+to\s+(?:make|submit)\s+a\s+pr)\s*[:?]\s*no\b",
+    re.IGNORECASE,
+)
+
+_NEGATED_CLAIM_PREFIX = re.compile(
+    r"\b(?:don't|do\s+not|didn't|did\s+not|not|never)\s+(?:\w+\s+){0,2}$",
+    re.IGNORECASE,
+)
+
+
+# ---------------------------------------------------------------------------
+# Placeholder PRs. Across several hunts, fresh issues were paired within hours
+# by automated agents with a PR whose number is issue+1 (occasionally +2 when
+# two issues were filed together). Such a PR is a claim marker, not a rival
+# implementation worth racing.
+# ---------------------------------------------------------------------------
+_PLACEHOLDER_OFFSETS = (1, 2)
+
+
+# ---------------------------------------------------------------------------
+# Gated repos. Some projects accept PRs only from collaborators/assignees.
+# This table records the ones met so far; an unknown repo is not assumed gated.
+# ---------------------------------------------------------------------------
+KNOWN_GATED_REPOS: dict[str, str] = {
+    "microsoft/graphrag": "PRs are limited to collaborators",
+    "langchain-ai/langgraph": "assign bot + require-issue-link gate new PRs",
+    "openai/openai-agents-python": "pull_request_creation_policy is collaborators_only",
+}
+
+
+# ---------------------------------------------------------------------------
+# Environment-only test failures. Each pattern is unambiguous: a missing
+# module, a remote fetch timeout, a missing local model file. A real logic
+# failure (assertion, wrong value) does not match any of these.
+# ---------------------------------------------------------------------------
+_ENV_FAILURE_PATTERNS: tuple[tuple[re.Pattern[str], str, str], ...] = (
+    (
+        re.compile(
+            r"\bModuleNotFoundError\b|\bNo\s+module\s+named\b|\bImportError\b",
+            re.IGNORECASE,
+        ),
+        "missing_dependency",
+        "a Python dependency is not installed",
+    ),
+    (
+        re.compile(
+            r"\b(?:ReadTimeout|ConnectTimeout|ConnectionError|Max\s+retries|"
+            r"HTTPSConnectionPool|timed\s+out|TimeoutError)\b|"
+            r"http://schema\.org|remote\s+context",
+            re.IGNORECASE,
+        ),
+        "network_timeout",
+        "a remote context/URL could not be fetched",
+    ),
+    (
+        re.compile(
+            r"\btokenizer\.json\b|\bHF\s+tokenizer\b|\bmodel\s+file\b|"
+            r"\bLocalModelNotFound\b|\bhuggingface[_-]hub\b",
+            re.IGNORECASE,
+        ),
+        "missing_model_file",
+        "a local model/tokenizer file is absent",
+    ),
+    (
+        re.compile(r"\bxlsxwriter\b|\bopenpyxl\b", re.IGNORECASE),
+        "optional_writer_missing",
+        "an optional Excel writer is not installed",
+    ),
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Signal:
+    """One piece of evidence that an issue is not a clean target.
+
+    ``kind`` is a stable machine-readable label; ``evidence`` is the exact text
+    fragment that triggered the check; ``reason`` explains it in plain words.
+    """
+
+    kind: str
+    evidence: str
+    reason: str
+
+    def as_dict(self) -> dict[str, str]:
+        return {"kind": self.kind, "evidence": self.evidence, "reason": self.reason}
+
+    def format(self) -> str:
+        return f"[{self.kind}] {self.reason}: {self.evidence!r}"
+
+
+@dataclass(frozen=True, slots=True)
+class TriageVerdict:
+    """The combined triage result for one issue.
+
+    ``eligible`` is true only when no blocking signal was found. It means
+    "worth a closer read", not "definitely a bug": the agent still reproduces
+    locally and reads the full discussion before acting.
+    """
+
+    eligible: bool
+    signals: tuple[Signal, ...]
+
+    @property
+    def blockers(self) -> tuple[Signal, ...]:
+        return tuple(
+            s
+            for s in self.signals
+            if not s.kind.startswith("environment_only") and s.kind != "soft_decline"
+        )
+
+    def as_dict(self) -> dict[str, object]:
+        return {
+            "eligible": self.eligible,
+            "blockers": [s.as_dict() for s in self.blockers],
+            "signals": [s.as_dict() for s in self.signals],
+        }
+
+    def format(self) -> str:
+        head = "ELIGIBLE" if self.eligible else "SKIP"
+        lines = [
+            f"{head}: "
+            + (
+                "no blocking signal found"
+                if self.eligible
+                else f"{len(self.blockers)} blocking signal(s)"
+            )
+        ]
+        for signal in self.signals:
+            lines.append(f"  - {signal.format()}")
+        return "\n".join(lines)
+
+
+def detect_soft_claims(text: str) -> tuple[Signal, ...]:
+    """Find affirmative intent-to-work wording in an issue body or comment."""
+    if not isinstance(text, str):
+        raise TypeError(f"text must be str, got {type(text).__name__}")
+    found: list[Signal] = []
+    for pattern, reason in _SOFT_CLAIM_PATTERNS:
+        match = pattern.search(text)
+        if match is not None:
+            if _NEGATED_CLAIM_PREFIX.search(text[: match.start()]):
+                continue
+            found.append(Signal("soft_claim", match.group(0).strip(), reason))
+    return tuple(found)
+
+
+def detect_soft_decline(text: str) -> Signal | None:
+    """Detect the template answer that rules out a PR (e.g. 'interested in PR: No')."""
+    if not isinstance(text, str):
+        raise TypeError(f"text must be str, got {type(text).__name__}")
+    match = _SOFT_DECLINE_PATTERN.search(text)
+    if match is None:
+        return None
+    return Signal(
+        "soft_decline", match.group(0).strip(), "reporter explicitly ruled out a PR"
+    )
+
+
+def detect_placeholder_pr(issue_number: int, pr_numbers: object) -> Signal | None:
+    """Flag a PR whose number is issue+1/issue+2 (the automated claim pattern).
+
+    ``pr_numbers`` may be any iterable of ints (or a single int). Non-int
+    entries are ignored, so raw API data does not have to be pre-cleaned.
+    """
+    if isinstance(pr_numbers, int):
+        candidates: object = [pr_numbers]
+    else:
+        candidates = pr_numbers
+    for pr in candidates or ():  # type: ignore[union-attr]
+        if not isinstance(pr, int) or isinstance(pr, bool):
+            continue
+        if pr - issue_number in _PLACEHOLDER_OFFSETS:
+            return Signal(
+                "placeholder_pr",
+                f"issue #{issue_number} -> PR #{pr}",
+                "a PR numbered issue+1/+2 is an automated claim marker",
+            )
+    return None
+
+
+def check_gated_repo(repo: str) -> Signal | None:
+    """Return a gate signal when ``repo`` is a known collaborator-gated project.
+
+    Matching is case-insensitive on ``owner/name``. A repo not in the table is
+    not assumed gated.
+    """
+    if not isinstance(repo, str):
+        raise TypeError(f"repo must be str, got {type(repo).__name__}")
+    key = repo.strip().lower()
+    for gated, reason in KNOWN_GATED_REPOS.items():
+        if key == gated.lower():
+            return Signal("gated_repo", repo, reason)
+    return None
+
+
+def classify_test_failure(log: str) -> Signal | None:
+    """Classify a test log as environment-only, or return ``None`` if it is real.
+
+    Only unambiguous environment causes are classified. A log that also
+    contains an assertion failure is left alone so a real bug is not hidden.
+    """
+    if not isinstance(log, str):
+        raise TypeError(f"log must be str, got {type(log).__name__}")
+    real_bug = re.search(
+        r"\bAssertionError\b|\bFAILED\b.*\bexpected\b", log, re.IGNORECASE
+    )
+    if real_bug is not None:
+        return None
+    for pattern, kind, reason in _ENV_FAILURE_PATTERNS:
+        match = pattern.search(log)
+        if match is not None:
+            return Signal(f"environment_only:{kind}", match.group(0).strip(), reason)
+    return None
+
+
+def triage_issue(
+    *,
+    issue_number: int,
+    body: str = "",
+    comments: object = (),
+    pr_numbers: object = (),
+    repo: str = "",
+    test_log: str | None = None,
+) -> TriageVerdict:
+    """Combine every check into one verdict for a single issue.
+
+    Args:
+        issue_number: the issue number, used for the placeholder-PR check.
+        body: the issue body text.
+        comments: iterable of comment body strings.
+        pr_numbers: iterable of PR numbers that reference the issue.
+        repo: ``owner/name`` for the gate check.
+        test_log: optional captured test output; when given, an environment-only
+            failure is recorded as a non-blocking signal (do not treat it as a bug).
+
+    Returns:
+        A :class:`TriageVerdict`. ``eligible`` is false when any blocking
+        signal (claim, placeholder PR, gate, explicit decline) is present.
+    """
+    signals: list[Signal] = []
+
+    gate = check_gated_repo(repo)
+    if gate is not None:
+        signals.append(gate)
+
+    placeholder = detect_placeholder_pr(issue_number, pr_numbers)
+    if placeholder is not None:
+        signals.append(placeholder)
+
+    for source in (body, *(comments or ())):  # type: ignore[union-attr]
+        if not isinstance(source, str):
+            continue
+        signals.extend(detect_soft_claims(source))
+        decline = detect_soft_decline(source)
+        if decline is not None:
+            signals.append(decline)
+
+    if test_log is not None:
+        env = classify_test_failure(test_log)
+        if env is not None:
+            signals.append(env)
+
+    # De-duplicate on (kind, evidence) while keeping first-seen order.
+    seen: set[tuple[str, str]] = set()
+    unique: list[Signal] = []
+    for signal in signals:
+        key = (signal.kind, signal.evidence)
+        if key not in seen:
+            seen.add(key)
+            unique.append(signal)
+
+    eligible = not any(
+        not s.kind.startswith("environment_only") and s.kind != "soft_decline"
+        for s in unique
+    )
+    return TriageVerdict(eligible=eligible, signals=tuple(unique))
