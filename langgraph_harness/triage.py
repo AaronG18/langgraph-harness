@@ -177,7 +177,6 @@ _SOFT_CLAIM_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     ),
     (
         re.compile(
-            r"\bbranch\s*:|\bfix/[\w-]+|"
             r"pushed\s+a\s+(?:focused\s+)?fix\s+branch|"
             r"\bwith\s+this\s+change\b",
             re.IGNORECASE,
@@ -367,6 +366,61 @@ def _is_non_branch_ref(ref: str) -> bool:
     return ref in _DEFAULT_BRANCH_REFS or _COMMIT_SHA.fullmatch(ref) is not None
 
 
+# "Branch:" alone is not a posted fix branch. CI flaky-test reports write
+# "Branch: refs/pull/12266/merge" (qdrant#11503/#11566), prose writes
+# "limited to that one branch: - When ..." (smolagents#3548), and
+# "Branch: main" or a commit sha only points at existing code. Only a label
+# followed by a branch-like ref counts; URLs are left to _GITHUB_BRANCH_URL.
+_BRANCH_LABEL = re.compile(
+    r"\bbranch\s*:\s*`?(?P<ref>[A-Za-z0-9_][A-Za-z0-9._:/-]*)`?",
+    re.IGNORECASE,
+)
+_FIX_BRANCH_REF = re.compile(r"\bfix/(?P<ref>[A-Za-z0-9_-]+)", re.IGNORECASE)
+# "the accompanying fix/tests were prepared" is a prose slash (ragflow#20194),
+# not a branch name. Every real fix/ branch seen in the hunts carried a number
+# or a hyphen, so skipping these plain nouns keeps "fix/typo" style refs.
+_PROSE_FIX_SUFFIXES = frozenset(
+    {
+        "test",
+        "tests",
+        "code",
+        "docs",
+        "doc",
+        "it",
+        "this",
+        "that",
+        "stuff",
+        "things",
+        "behavior",
+        "behaviour",
+        "logic",
+        "bug",
+        "issue",
+        "fix",
+    }
+)
+
+
+def _is_branch_label_ref(ref: str) -> bool:
+    """True when the value after a "Branch:" label names a prepared branch."""
+    ref = ref.strip().strip("`").rstrip(".,;:!?)")
+    low = ref.lower()
+    if low.startswith(("http://", "https://")) or low in {"http", "https"}:
+        return False
+    if low.startswith("refs/pull/"):
+        return False
+    if low.startswith("refs/heads/"):
+        ref = ref[len("refs/heads/") :]
+    return not _is_non_branch_ref(ref)
+
+
+def _is_fix_branch_ref(ref: str) -> bool:
+    """True when the suffix of a ``fix/...`` token reads as a branch name."""
+    if ref.lower() in _PROSE_FIX_SUFFIXES:
+        return False
+    return not _is_non_branch_ref(ref)
+
+
 def detect_soft_claims(text: str) -> tuple[Signal, ...]:
     """Find affirmative intent-to-work wording in an issue body or comment."""
     if not isinstance(text, str):
@@ -382,6 +436,12 @@ def detect_soft_claims(text: str) -> tuple[Signal, ...]:
         if ref is not None and _is_non_branch_ref(ref):
             continue
         matches.append((match, "a ready fix branch was posted in-thread"))
+    for match in _BRANCH_LABEL.finditer(normalized):
+        if _is_branch_label_ref(match.group("ref")):
+            matches.append((match, "a ready fix branch was posted in-thread"))
+    for match in _FIX_BRANCH_REF.finditer(normalized):
+        if _is_fix_branch_ref(match.group("ref")):
+            matches.append((match, "a ready fix branch was posted in-thread"))
     matches.sort(key=lambda pair: pair[0].start())
     found: list[Signal] = []
     for match, reason in matches:
