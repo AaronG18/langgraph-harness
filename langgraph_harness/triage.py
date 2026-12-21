@@ -166,10 +166,17 @@ _SOFT_CLAIM_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     ),
     # Conditional offers: "Happy to fix if assigned", "if a maintainer
     # assigns me" — a soft reservation even without an explicit PR.
+    # "help" is not a work verb on its own: "happy to help test"
+    # (weaviate#14385), "happy to help wire one up" (mem0#7453) and
+    # "Happy to help" (openai-agents#6735) are polite replies. It only counts
+    # when aimed at the change itself ("help fix", "help with the fix").
     (
         re.compile(
             r"\b(?:happy|glad|willing)\s+to\s+"
-            r"(?:fix|work|take|submit|handle|help|implement)\b|"
+            r"(?:(?:fix|work|take|submit|handle|implement)\b|"
+            r"help\s+(?:fix|work\s+on|take|submit|open|send|handle|implement|"
+            r"prepare|write|solve|resolve|look\s+into|"
+            r"(?:with\s+|on\s+)?(?:the\s+|this\s+|a\s+)?(?:fix|patch))\b)|"
             r"\bif\s+(?:a\s+)?(?:maintainer\s+)?assigns?\b|\bif\s+assigned\b",
             re.IGNORECASE,
         ),
