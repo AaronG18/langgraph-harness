@@ -52,7 +52,12 @@ _SOFT_CLAIM_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
         re.compile(
             r"\bplease\s+assign\b|"
             r"\bassign\s+(?:this|it)?\s*(?:issue\s+)?to\s+(?:me|@[\w-]+)\b|"
-            r"\bcould\s+you\s+assign\s+(?:this|it)?\s*(?:issue\s+)?to\s+me\b",
+            r"\bcould\s+you\s+assign\s+(?:this|it)?\s*(?:issue\s+)?to\s+me\b|"
+            # The dative form "assign me" (no "to") is a real reservation:
+            # "could you assign me or give a go-ahead?" (chroma#8097),
+            # "Can you assign me?". Covered by a first-person target so
+            # "assign a reviewer" style text is not misread as a claim.
+            r"\bassign\s+me\b",
             re.IGNORECASE,
         ),
         "explicit request to be assigned",
