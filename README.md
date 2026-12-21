@@ -388,7 +388,7 @@ The decorated wrapper also exposes `__harness__`, `__harness_name__` and
 
 ```bash
 pytest -q
-# 153 passed, 1 skipped (the real server E2E; use RUN_SERVER_E2E=1)
+# 159 passed, 1 skipped (the real server E2E; use RUN_SERVER_E2E=1)
 ```
 
 The integration tests build a real `StateGraph` with two nodes that each call
