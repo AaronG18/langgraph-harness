@@ -177,8 +177,8 @@ _SOFT_CLAIM_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     ),
     (
         re.compile(
-            r"\bbranch\s*:|github\.com/[\w.-]+/[\w.-]+/(?:tree|compare)/|"
-            r"\bfix/[\w-]+|pushed\s+a\s+(?:focused\s+)?fix\s+branch|"
+            r"\bbranch\s*:|\bfix/[\w-]+|"
+            r"pushed\s+a\s+(?:focused\s+)?fix\s+branch|"
             r"\bwith\s+this\s+change\b",
             re.IGNORECASE,
         ),
@@ -347,30 +347,58 @@ class TriageVerdict:
 # can still be sliced verbatim from the original text.
 _SINGLE_QUOTES = str.maketrans("\u2019\u2018", "''")
 
+# A GitHub link in thread only evidences a posted fix branch when it points at
+# a branch. A tree link to a commit sha is a fixed snapshot (qdrant#11503,
+# #11777 CI templates) and a tree link to a default branch is a path inside
+# main (openai-agents#6833/#6875, semantic-kernel#14032); neither is a branch
+# someone prepared. Compare links (base...head) always show a candidate diff.
+_GITHUB_BRANCH_URL = re.compile(
+    r"github\.com/[\w.-]+/[\w.-]+/(?:compare/[\w.:/%+-]+|"
+    r"tree/(?P<ref>[^\s/?#)\"'<>`]+)(?:/[^\s?#)\"'<>`]*)?)",
+    re.IGNORECASE,
+)
+_COMMIT_SHA = re.compile(r"[0-9a-f]{7,40}", re.IGNORECASE)
+_DEFAULT_BRANCH_REFS = frozenset({"main", "master", "dev", "develop", "trunk", "head"})
+
+
+def _is_non_branch_ref(ref: str) -> bool:
+    """True for tree refs that name a commit snapshot or a default branch."""
+    ref = ref.rstrip(".,;:!?").lower()
+    return ref in _DEFAULT_BRANCH_REFS or _COMMIT_SHA.fullmatch(ref) is not None
+
 
 def detect_soft_claims(text: str) -> tuple[Signal, ...]:
     """Find affirmative intent-to-work wording in an issue body or comment."""
     if not isinstance(text, str):
         raise TypeError(f"text must be str, got {type(text).__name__}")
     normalized = text.translate(_SINGLE_QUOTES)
-    found: list[Signal] = []
+    matches: list[tuple[re.Match[str], str]] = []
     for pattern, reason in _SOFT_CLAIM_PATTERNS:
         match = pattern.search(normalized)
         if match is not None:
-            if _NEGATED_CLAIM_PREFIX.search(normalized[: match.start()]):
-                continue
-            if _NEGATED_INTENT_IN_FRAGMENT.search(match.group(0)):
-                continue
-            evidence = text[match.start() : match.end()].strip()
-            # Several patterns can match the same claim at different widths
-            # (e.g. "I'd like to submit a PR" and "I'd like to submit"). Keep
-            # the longest fragment so one claim yields one signal.
-            overlap = next((s for s in found if s.evidence in evidence), None)
-            if overlap is not None:
-                found.remove(overlap)
-            if any(evidence in s.evidence for s in found):
-                continue
-            found.append(Signal("soft_claim", evidence, reason))
+            matches.append((match, reason))
+    for match in _GITHUB_BRANCH_URL.finditer(normalized):
+        ref = match.group("ref")
+        if ref is not None and _is_non_branch_ref(ref):
+            continue
+        matches.append((match, "a ready fix branch was posted in-thread"))
+    matches.sort(key=lambda pair: pair[0].start())
+    found: list[Signal] = []
+    for match, reason in matches:
+        if _NEGATED_CLAIM_PREFIX.search(normalized[: match.start()]):
+            continue
+        if _NEGATED_INTENT_IN_FRAGMENT.search(match.group(0)):
+            continue
+        evidence = text[match.start() : match.end()].strip()
+        # Several patterns can match the same claim at different widths
+        # (e.g. "I'd like to submit a PR" and "I'd like to submit"). Keep
+        # the longest fragment so one claim yields one signal.
+        overlap = next((s for s in found if s.evidence in evidence), None)
+        if overlap is not None:
+            found.remove(overlap)
+        if any(evidence in s.evidence for s in found):
+            continue
+        found.append(Signal("soft_claim", evidence, reason))
     return tuple(found)
 
 
