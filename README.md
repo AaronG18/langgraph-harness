@@ -290,7 +290,10 @@ PR" and review requests like "take a look at PR #1234" stay unflagged. Contracti
 are matched with either apostrophe, so a typographic "I’d like to work on this" is
 still a claim and "Don’t assign me" is still negated. A GitHub tree link only
 counts as a posted branch when its ref is not a commit sha or a default branch
-name, so snapshot and `tree/main/...` paths are not claims.
+name, so snapshot and `tree/main/...` paths are not claims. A `Branch:` label or
+`fix/...` ref only counts when it actually names a branch: CI metadata such as
+`Branch: refs/pull/12267/merge`, `Branch: main`, a bare commit sha, prose like
+"limited to that one branch:" and "the accompanying fix/tests" stay unflagged.
 An eligible verdict means "worth a closer read", not "definitely a bug"; the caller
 still needs to reproduce the report and read the full discussion.
 
