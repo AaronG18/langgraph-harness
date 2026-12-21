@@ -229,6 +229,7 @@ format_audit(payload) -> text report
 
 triage_issue(*, issue_number, body="", comments=(), pr_numbers=(), repo="", test_log=None)
 -> TriageVerdict(eligible, signals)
+detect_existing_pr(issue_number, pr_numbers) -> tuple[Signal, ...]
 
 validate_output(text, harness, sections=None) -> Report(violations, warnings)
 ```
@@ -278,7 +279,8 @@ returns `Suggestion` objects with the same fields as the JSON output.
 
 `triage` is a conservative pre-check for OSS issue hunts. It accepts a JSON object
 with `number`, `body`, `comments`, `pr_numbers`, `repo`, and an optional `test_log`.
-It reports soft claims, issue-plus-one/two placeholder PRs, known collaborator-only
+It reports soft claims, existing PRs that reference the issue (issue+1/+2 are
+tagged as placeholders, any other offset as `existing_pr`), known collaborator-only
 repositories, explicit PR declines, and unambiguous environment-only test failures.
 An eligible verdict means "worth a closer read", not "definitely a bug"; the caller
 still needs to reproduce the report and read the full discussion.

@@ -85,6 +85,19 @@ _SOFT_CLAIM_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
         ),
         "a PR is already in progress",
     ),
+    # Real hunts also show PRs announced by number rather than with the word
+    # "ready": "Draft PR #8257 addresses ...", "Opened #7395 with a minimal
+    # test-only fix", "PR #8416 fixes ...". Each is a posted implementation.
+    (
+        re.compile(
+            r"\b(?:draft|open)\s+pr\s+#?\d+\b|"
+            r"\bpr\s+#?\d+\b[^.\n]{0,60}\b(?:address|addresses|fix|fixes|"
+            r"resolve|resolves|cover|covers|implement|implements)\b|"
+            r"\bopened\s+#?\d+\b[^.\n]{0,60}\b(?:fix|fixes|patch|pr)\b",
+            re.IGNORECASE,
+        ),
+        "an existing PR was posted in-thread",
+    ),
     # Real hunts showed the dominant claim phrasing does NOT contain the word
     # "PR" at all: "I'd like to fix this", "I would like to work on this",
     # "Happy to fix if assigned". These two patterns cover first-person offers
@@ -341,6 +354,41 @@ def detect_placeholder_pr(issue_number: int, pr_numbers: object) -> Signal | Non
     return None
 
 
+def detect_existing_pr(issue_number: int, pr_numbers: object) -> tuple[Signal, ...]:
+    """Flag every PR that references an issue, whatever its number offset.
+
+    ``pr_numbers`` is documented as PRs that reference the issue, so any of
+    them means the work is already in progress. The narrower
+    :func:`detect_placeholder_pr` only recognises the automated issue+1/+2
+    pattern; real hunts found referencing PRs at +3, +5, +7, +9 and +30 that
+    were wrongly reported as ELIGIBLE. Offsets +1/+2 keep the more specific
+    ``placeholder_pr`` kind; every other PR yields ``existing_pr``.
+
+    Non-int entries are ignored, duplicates collapse, and the issue's own
+    number is skipped so raw API data needs no pre-cleaning.
+    """
+    if isinstance(pr_numbers, int):
+        candidates: object = [pr_numbers]
+    else:
+        candidates = pr_numbers
+    found: list[Signal] = []
+    seen: set[int] = set()
+    for pr in candidates or ():  # type: ignore[union-attr]
+        if not isinstance(pr, int) or isinstance(pr, bool):
+            continue
+        if pr == issue_number or pr in seen:
+            continue
+        seen.add(pr)
+        if pr - issue_number in _PLACEHOLDER_OFFSETS:
+            kind = "placeholder_pr"
+            reason = "a PR numbered issue+1/+2 is an automated claim marker"
+        else:
+            kind = "existing_pr"
+            reason = "an open PR already references this issue; the work is in progress"
+        found.append(Signal(kind, f"issue #{issue_number} -> PR #{pr}", reason))
+    return tuple(found)
+
+
 def check_gated_repo(repo: str) -> Signal | None:
     """Return a gate signal when ``repo`` is a known collaborator-gated project.
 
@@ -406,9 +454,9 @@ def triage_issue(
     if gate is not None:
         signals.append(gate)
 
-    placeholder = detect_placeholder_pr(issue_number, pr_numbers)
-    if placeholder is not None:
-        signals.append(placeholder)
+    # Any PR that references the issue is a blocker, not only the issue+1/+2
+    # placeholder pattern (see detect_existing_pr).
+    signals.extend(detect_existing_pr(issue_number, pr_numbers))
 
     for source in (body, *(comments or ())):  # type: ignore[union-attr]
         if not isinstance(source, str):

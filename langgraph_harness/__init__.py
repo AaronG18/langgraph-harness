@@ -70,6 +70,7 @@ from .triage import (
     TriageVerdict,
     check_gated_repo,
     classify_test_failure,
+    detect_existing_pr,
     detect_placeholder_pr,
     detect_soft_claims,
     detect_soft_decline,
@@ -77,7 +78,7 @@ from .triage import (
 )
 from .validation import Report, Violation, validate_output
 
-__version__ = "0.12.0"
+__version__ = "0.13.0"
 
 __all__ = [
     # parsing
@@ -129,6 +130,7 @@ __all__ = [
     "detect_soft_claims",
     "detect_soft_decline",
     "detect_placeholder_pr",
+    "detect_existing_pr",
     "check_gated_repo",
     "classify_test_failure",
     # validation
