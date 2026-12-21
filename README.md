@@ -279,8 +279,9 @@ returns `Suggestion` objects with the same fields as the JSON output.
 
 `triage` is a conservative pre-check for OSS issue hunts. It accepts a JSON object
 with `number`, `body`, `comments`, `pr_numbers`, `repo`, and an optional `test_log`.
-It reports soft claims (including dative "assign me" reservations without "to me"),
-existing PRs that reference the issue (issue+1/+2 are tagged as placeholders, any
+It reports soft claims (including dative "assign me" reservations without "to me",
+and work announced by number such as "I opened #123" or "I've implemented ... in
+#123"), existing PRs that reference the issue (issue+1/+2 are tagged as placeholders, any
 other offset as `existing_pr`), known gated repositories (collaborator-only or
 issue-assignment PR policies), explicit PR
 declines, and unambiguous environment-only test failures.

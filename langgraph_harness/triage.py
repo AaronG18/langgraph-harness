@@ -103,6 +103,29 @@ _SOFT_CLAIM_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
         ),
         "an existing PR was posted in-thread",
     ),
+    # Same idea without the word "PR": commenters announce work they already
+    # pushed as "I've implemented ... in #23140" or "I opened #23177 against
+    # main" (infiniflow/ragflow#23055). The number has to sit right after the
+    # verb or after a preposition, so "I opened the dashboard" or "my app in
+    # line 12" is not mistaken for a posted change.
+    (
+        re.compile(
+            r"\bi\s+(?:just\s+)?(?:opened|submitted|pushed)\s+"
+            r"(?:a\s+|the\s+|my\s+)?(?:draft\s+)?"
+            r"(?:pr\s+|pull\s+request\s+|fix\s+|patch\s+)?#\d+\b",
+            re.IGNORECASE,
+        ),
+        "author/commenter announced a PR they opened",
+    ),
+    (
+        re.compile(
+            r"\bi(?:'ve|\s+have)\s+(?:just\s+)?"
+            r"(?:implemented|prepared|written|added|opened|submitted|pushed)\b"
+            r"[^.\n]{0,60}?\b(?:in|as|via|at)\s+#\d+\b",
+            re.IGNORECASE,
+        ),
+        "author/commenter announced an implementation posted as a PR",
+    ),
     # Real hunts showed the dominant claim phrasing does NOT contain the word
     # "PR" at all: "I'd like to fix this", "I would like to work on this",
     # "Happy to fix if assigned". These two patterns cover first-person offers
