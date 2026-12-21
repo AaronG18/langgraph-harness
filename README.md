@@ -286,7 +286,10 @@ other offset as `existing_pr`), known gated repositories (collaborator-only or
 issue-assignment PR policies), explicit PR
 declines, and unambiguous environment-only test failures. A PR offer needs a
 first-person or offer lead-in, so noun phrases like "no open or closed issue or
-PR" and review requests like "take a look at PR #1234" stay unflagged. Contractions
+PR" and review requests like "take a look at PR #1234" stay unflagged. A
+first-person offer to submit a patch counts the same as one to submit a PR, and
+a standalone "the branch is ready" is treated as an existing fix; a ready state
+under a conditional lead-in ("once the branch is ready") is not. Contractions
 are matched with either apostrophe, so a typographic "I’d like to work on this" is
 still a claim and "Don’t assign me" is still negated. A GitHub tree link only
 counts as a posted branch when its ref is not a commit sha or a default branch
