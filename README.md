@@ -286,7 +286,9 @@ other offset as `existing_pr`), known gated repositories (collaborator-only or
 issue-assignment PR policies), explicit PR
 declines, and unambiguous environment-only test failures. A PR offer needs a
 first-person or offer lead-in, so noun phrases like "no open or closed issue or
-PR" and review requests like "take a look at PR #1234" stay unflagged.
+PR" and review requests like "take a look at PR #1234" stay unflagged. Contractions
+are matched with either apostrophe, so a typographic "I’d like to work on this" is
+still a claim and "Don’t assign me" is still negated.
 An eligible verdict means "worth a closer read", not "definitely a bug"; the caller
 still needs to reproduce the report and read the full discussion.
 
