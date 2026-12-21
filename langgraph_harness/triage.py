@@ -38,11 +38,25 @@ from dataclasses import dataclass
 # "I don't want to submit a PR" is not treated as an affirmative claim.
 # ---------------------------------------------------------------------------
 _SOFT_CLAIM_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    # The subject is not optional. With it optional, any sentence holding a
+    # verb and the noun "PR" within 40 characters matched: the issue-search
+    # checklist line "no open or closed issue or PR covers ..." in
+    # openai/openai-agents-python#6852, "There is already an open PR for this",
+    # "Please take a look at PR #1234", "We should fix the PR template". Each
+    # was reported as an offer to submit a PR. Require a first-person subject
+    # or an offer lead-in, and keep "take a look" out of the take branch.
     (
         re.compile(
-            r"\b(?:i(?:'d| would| will| can|'m| am)?\s+)?"
-            r"(?:like\s+to\s+|happy\s+to\s+|glad\s+to\s+)?"
-            r"(?:submit|open|send|work\s+on|take|handle|fix|implement|write|prepare)\b"
+            r"\b(?:"
+            r"i(?:'d|'ll|'m|'ve|\s+would|\s+will|\s+can|\s+could|\s+am|\s+have)?"
+            r"\s+(?:(?:also|really|gladly|happily|just)\s+)?"
+            r"(?:(?:like|love|happy|glad|willing)\s+to\s+|"
+            r"be\s+(?:happy|glad|willing)\s+to\s+)?"
+            r"|(?:happy|glad|willing|love)\s+to\s+"
+            r"|you(?:\s+would|'d)?\s+like\s+me\s+to\s+"
+            r")"
+            r"(?:submit|open|send|work\s+on|take(?!\s+a\s+look)|handle|fix|"
+            r"implement|write|prepare)\b"
             r"[^.\n]{0,40}\b(?:a\s+)?pr\b",
             re.IGNORECASE,
         ),
