@@ -195,6 +195,7 @@ KNOWN_GATED_REPOS: dict[str, str] = {
     "microsoft/graphrag": "PRs are limited to collaborators",
     "langchain-ai/langgraph": "assign bot + require-issue-link gate new PRs",
     "openai/openai-agents-python": "pull_request_creation_policy is collaborators_only",
+    "huggingface/smolagents": "PR policy bot closes PRs unless the linked issue is assigned to the author",
 }
 
 

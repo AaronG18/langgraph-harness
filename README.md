@@ -281,7 +281,8 @@ returns `Suggestion` objects with the same fields as the JSON output.
 with `number`, `body`, `comments`, `pr_numbers`, `repo`, and an optional `test_log`.
 It reports soft claims (including dative "assign me" reservations without "to me"),
 existing PRs that reference the issue (issue+1/+2 are tagged as placeholders, any
-other offset as `existing_pr`), known collaborator-only repositories, explicit PR
+other offset as `existing_pr`), known gated repositories (collaborator-only or
+issue-assignment PR policies), explicit PR
 declines, and unambiguous environment-only test failures.
 An eligible verdict means "worth a closer read", not "definitely a bug"; the caller
 still needs to reproduce the report and read the full discussion.

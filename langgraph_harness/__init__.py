@@ -78,7 +78,7 @@ from .triage import (
 )
 from .validation import Report, Violation, validate_output
 
-__version__ = "0.13.0"
+__version__ = "0.15.0"
 
 __all__ = [
     # parsing
