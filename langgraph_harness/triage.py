@@ -55,9 +55,9 @@ _SOFT_CLAIM_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
             r"|(?:happy|glad|willing|love)\s+to\s+"
             r"|you(?:\s+would|'d)?\s+like\s+me\s+to\s+"
             r")"
-            r"(?:submit|open|send|work\s+on|take(?!\s+a\s+look)|handle|fix|"
+            r"(?:submit|open|send|raise|work\s+on|take(?!\s+a\s+look)|handle|fix|"
             r"implement|write|prepare|put\s+together)\b"
-            r"[^.\n]{0,40}\b(?:a\s+)?(?:pr|patch)\b",
+            r"[^.\n]{0,40}\b(?:a\s+|the\s+)?(?:pr|pull\s+requests?|patch)\b",
             re.IGNORECASE,
         ),
         "author/commenter offered to submit a PR or patch",
@@ -93,9 +93,22 @@ _SOFT_CLAIM_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
         ),
         "author/commenter is already working on it",
     ),
+    # Apache Jena's issue form asks "Are you interested in making a pull
+    # request?" and "Are you interested in contributing a solution yourself?"
+    # and the Yes sits after a question mark and a blank line
+    # (apache/jena#4576, #4577). The earlier pattern only knew the "PR"
+    # abbreviation before a colon, so both issues were reported ELIGIBLE even
+    # though the reporter had said they would do the work. Verbs, spelled-out
+    # "pull request" and a short tail before the ?/: are allowed; a bare
+    # mention such as "interested in submitting a pull request, read ..." has
+    # no Yes and stays clean.
     (
         re.compile(
-            r"\binterested\s+in\s+making\s+a\s+pr\s*:\s*yes\b|\b interested\s+in\s+a\s+pr\s*:\s*yes\b",
+            r"\binterested\s+in\s+"
+            r"(?:(?:making|submitting|opening|sending|creating|writing|contributing)\s+)?"
+            r"(?:a\s+|an\s+|the\s+)?(?:[\w-]+\s+){0,2}?"
+            r"(?:pr|pull\s+requests?|pull\s+reqs?|patch|fix|solution)\b"
+            r"(?:\s+[\w-]+){0,3}\s*[?:]\s*yes\b",
             re.IGNORECASE,
         ),
         "issue template marks interest in a PR",

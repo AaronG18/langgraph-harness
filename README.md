@@ -291,7 +291,10 @@ first-person offer to submit a patch counts the same as one to submit a PR, and
 a standalone "the branch is ready" is treated as an existing fix; a ready state
 under a conditional lead-in ("once the branch is ready") is not. Contractions
 are matched with either apostrophe, so a typographic "I’d like to work on this" is
-still a claim and "Don’t assign me" is still negated. A GitHub tree link only
+still a claim and "Don’t assign me" is still negated. "Pull request" spelled out
+counts the same as "PR", including issue-form answers like "interested in making
+a pull request?" followed by "Yes" and offers to "raise a PR" or "open the ...
+pull request"; a bare mention without a Yes stays clean. A GitHub tree link only
 counts as a posted branch when its ref is not a commit sha or a default branch
 name, so snapshot and `tree/main/...` paths are not claims. A `Branch:` label or
 `fix/...` ref only counts when it actually names a branch: CI metadata such as
