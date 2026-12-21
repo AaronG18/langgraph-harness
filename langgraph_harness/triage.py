@@ -338,19 +338,30 @@ class TriageVerdict:
         return "\n".join(lines)
 
 
+# Typographic apostrophes. GitHub comments and mobile keyboards write "I’d like
+# to fix this", but every claim pattern and negation guard uses the ASCII
+# apostrophe. In the 2026-12-21 hunt, curly contractions hid claims in
+# weaviate#14381 ("I’d like to work on") and mem0#8394 ("I’d like to take"),
+# and would also rob "I don’t want to submit a PR" of its negation guard.
+# Translating a same-length copy keeps match offsets valid, so the evidence
+# can still be sliced verbatim from the original text.
+_SINGLE_QUOTES = str.maketrans("\u2019\u2018", "''")
+
+
 def detect_soft_claims(text: str) -> tuple[Signal, ...]:
     """Find affirmative intent-to-work wording in an issue body or comment."""
     if not isinstance(text, str):
         raise TypeError(f"text must be str, got {type(text).__name__}")
+    normalized = text.translate(_SINGLE_QUOTES)
     found: list[Signal] = []
     for pattern, reason in _SOFT_CLAIM_PATTERNS:
-        match = pattern.search(text)
+        match = pattern.search(normalized)
         if match is not None:
-            if _NEGATED_CLAIM_PREFIX.search(text[: match.start()]):
+            if _NEGATED_CLAIM_PREFIX.search(normalized[: match.start()]):
                 continue
             if _NEGATED_INTENT_IN_FRAGMENT.search(match.group(0)):
                 continue
-            evidence = match.group(0).strip()
+            evidence = text[match.start() : match.end()].strip()
             # Several patterns can match the same claim at different widths
             # (e.g. "I'd like to submit a PR" and "I'd like to submit"). Keep
             # the longest fragment so one claim yields one signal.
