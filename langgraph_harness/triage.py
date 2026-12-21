@@ -50,7 +50,10 @@ _SOFT_CLAIM_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     ),
     (
         re.compile(
-            r"\bplease\s+assign\b|\bassign\s+(?:this|it)\s+to\s+me\b", re.IGNORECASE
+            r"\bplease\s+assign\b|"
+            r"\bassign\s+(?:this|it)?\s*(?:issue\s+)?to\s+(?:me|@[\w-]+)\b|"
+            r"\bcould\s+you\s+assign\s+(?:this|it)?\s*(?:issue\s+)?to\s+me\b",
+            re.IGNORECASE,
         ),
         "explicit request to be assigned",
     ),
@@ -82,6 +85,58 @@ _SOFT_CLAIM_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
         ),
         "a PR is already in progress",
     ),
+    # Real hunts showed the dominant claim phrasing does NOT contain the word
+    # "PR" at all: "I'd like to fix this", "I would like to work on this",
+    # "Happy to fix if assigned". These two patterns cover first-person offers
+    # with an explicit lead-in, and first-person intent aimed at "this/it".
+    (
+        re.compile(
+            r"\bi(?:'d|\s+would|\s+will|\s+can|\s+am|\s+'m)?\s+"
+            r"(?:like\s+to\s+|happy\s+to\s+|glad\s+to\s+|willing\s+to\s+|"
+            r"want\s+to\s+|love\s+to\s+|be\s+happy\s+to\s+)"
+            r"(?:work\s+on|take|fix|handle|implement|prepare|write|solve|"
+            r"resolve|look\s+into|submit|open|send)\b",
+            re.IGNORECASE,
+        ),
+        "author/commenter offered to work on the issue",
+    ),
+    (
+        re.compile(
+            r"\bi(?:\s+'m|\s+am|\s+can|\s+will)?\s+"
+            r"(?:work\s+on|take|fix|handle|implement|prepare|write|solve|"
+            r"resolve|look\s+into)\b[^.\n]{0,25}\b(?:this|it|the\s+issue)\b",
+            re.IGNORECASE,
+        ),
+        "author/commenter stated intent to work on this issue",
+    ),
+    # Conditional offers: "Happy to fix if assigned", "if a maintainer
+    # assigns me" — a soft reservation even without an explicit PR.
+    (
+        re.compile(
+            r"\b(?:happy|glad|willing)\s+to\s+"
+            r"(?:fix|work|take|submit|handle|help|implement)\b|"
+            r"\bif\s+(?:a\s+)?(?:maintainer\s+)?assigns?\b|\bif\s+assigned\b",
+            re.IGNORECASE,
+        ),
+        "commenter offered to work if assigned",
+    ),
+    (
+        re.compile(
+            r"\bbranch\s*:|github\.com/[\w.-]+/[\w.-]+/(?:tree|compare)/|"
+            r"\bfix/[\w-]+|pushed\s+a\s+(?:focused\s+)?fix\s+branch|"
+            r"\bwith\s+this\s+change\b",
+            re.IGNORECASE,
+        ),
+        "a ready fix branch was posted in-thread",
+    ),
+    (
+        re.compile(
+            r"\bi\s+(?:have\s+)?reproduced\s+(?:this|the\s+issue|it)\s+locally\b|"
+            r"\breproduced\s+.{0,40}\blocally\b",
+            re.IGNORECASE,
+        ),
+        "commenter reproduced the issue locally",
+    ),
 )
 
 # "No" is the useful opposite: the reporter explicitly ruled out a PR.
@@ -92,6 +147,15 @@ _SOFT_DECLINE_PATTERN = re.compile(
 
 _NEGATED_CLAIM_PREFIX = re.compile(
     r"\b(?:don't|do\s+not|didn't|did\s+not|not|never)\s+(?:\w+\s+){0,2}$",
+    re.IGNORECASE,
+)
+
+# A negation can also sit INSIDE a matched fragment, e.g.
+# "feel free to take it, I do not want to submit a PR". The prefix-only guard
+# above cannot see it, so check the fragment itself for a negated intent verb.
+_NEGATED_INTENT_IN_FRAGMENT = re.compile(
+    r"\b(?:don't|do\s+not|didn't|did\s+not|not|never)\s+"
+    r"(?:\w+\s+){0,3}\b(?:want|like|willing|plan|intend|going)\b",
     re.IGNORECASE,
 )
 
@@ -228,7 +292,18 @@ def detect_soft_claims(text: str) -> tuple[Signal, ...]:
         if match is not None:
             if _NEGATED_CLAIM_PREFIX.search(text[: match.start()]):
                 continue
-            found.append(Signal("soft_claim", match.group(0).strip(), reason))
+            if _NEGATED_INTENT_IN_FRAGMENT.search(match.group(0)):
+                continue
+            evidence = match.group(0).strip()
+            # Several patterns can match the same claim at different widths
+            # (e.g. "I'd like to submit a PR" and "I'd like to submit"). Keep
+            # the longest fragment so one claim yields one signal.
+            overlap = next((s for s in found if s.evidence in evidence), None)
+            if overlap is not None:
+                found.remove(overlap)
+            if any(evidence in s.evidence for s in found):
+                continue
+            found.append(Signal("soft_claim", evidence, reason))
     return tuple(found)
 
 

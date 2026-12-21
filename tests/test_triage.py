@@ -48,6 +48,61 @@ def test_plain_bug_report_has_no_claim():
     )
 
 
+def test_direct_work_intent_without_pr_word_is_a_claim():
+    # Real hunts: most claims never say "PR". Each is a soft reservation.
+    for text in (
+        "Hi, I would like to fix this. I confirmed the bug on current main.",
+        "I would like to work on this. The root cause looks like ...",
+        "I'd like to take this issue, I already have a ready fix with tests.",
+        "I can take this one ！ I've root-caused it and have a verified fix.",
+    ):
+        assert any(s.kind == "soft_claim" for s in detect_soft_claims(text)), text
+
+
+def test_conditional_offer_to_work_if_assigned_is_a_claim():
+    # The exact phrasing from smolagents#3566 that the first scan missed.
+    for text in (
+        "Happy to fix if assigned.",
+        "I would be happy to fix this if assigned.",
+        "I can take this if a maintainer assigns me.",
+        "I would like to work on this if assigned.",
+    ):
+        assert any(s.kind == "soft_claim" for s in detect_soft_claims(text)), text
+
+
+def test_assign_this_issue_to_me_is_a_claim():
+    for text in (
+        "Could you assign this issue to me for a small change and regression test?",
+        "please validate this issue and assign it to @someone so the PR can proceed",
+    ):
+        assert any(s.kind == "soft_claim" for s in detect_soft_claims(text)), text
+
+
+def test_posted_fix_branch_is_a_claim():
+    for text in (
+        "Branch: https://github.com/user/repo/tree/fix/1234-issue",
+        "https://github.com/user/repo/compare/main...user:fix/8398-memory-order",
+        "I pushed a focused fix branch with this change.",
+    ):
+        assert any(s.kind == "soft_claim" for s in detect_soft_claims(text)), text
+
+
+def test_reproduced_locally_is_a_claim():
+    text = "Hi, I reproduced this locally with tokenizers 1.0.0 and can confirm."
+    assert any(s.kind == "soft_claim" for s in detect_soft_claims(text))
+
+
+def test_negation_inside_fragment_is_not_a_claim():
+    # "feel free to take it" is an invitation to others, not a claim — the
+    # negation sits inside the matched fragment, not before it.
+    verdict_signals = detect_soft_claims(
+        "feel free to take it, I do not want to submit a PR"
+    )
+    assert not any(
+        "submit a PR" in s.evidence or "take it" in s.evidence for s in verdict_signals
+    )
+
+
 def test_soft_decline():
     decline = detect_soft_decline("Are you interested in making a PR? No")
 
