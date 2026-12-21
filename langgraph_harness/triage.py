@@ -57,10 +57,10 @@ _SOFT_CLAIM_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
             r")"
             r"(?:submit|open|send|work\s+on|take(?!\s+a\s+look)|handle|fix|"
             r"implement|write|prepare|put\s+together)\b"
-            r"[^.\n]{0,40}\b(?:a\s+)?pr\b",
+            r"[^.\n]{0,40}\b(?:a\s+)?(?:pr|patch)\b",
             re.IGNORECASE,
         ),
-        "author/commenter offered to submit a PR",
+        "author/commenter offered to submit a PR or patch",
     ),
     (
         re.compile(
@@ -76,12 +76,15 @@ _SOFT_CLAIM_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
         ),
         "explicit request to be assigned",
     ),
+    # A ready branch counts the same as a ready fix: mem0#7393 wrote "If you
+    # want the fix, the branch is ready and reopening takes a click".
     (
         re.compile(
-            r"\bi\s+have\s+a\s+fix\b|\bfix\s+(?:is\s+)?ready\b|\bpatch\s+attached\b",
+            r"\bi\s+have\s+a\s+fix\b|\bfix\s+(?:is\s+)?ready\b|\bpatch\s+attached\b|"
+            r"\bbranch\s+(?:is\s+)?ready\b",
             re.IGNORECASE,
         ),
-        "a fix or patch already exists",
+        "a fix, patch or branch already exists",
     ),
     (
         re.compile(
@@ -144,6 +147,8 @@ _SOFT_CLAIM_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # "PR" at all: "I'd like to fix this", "I would like to work on this",
     # "Happy to fix if assigned". These two patterns cover first-person offers
     # with an explicit lead-in, and first-person intent aimed at "this/it".
+    # The offer's target also includes a patch: mem0#8398 wrote "I can submit
+    # the patch and tests." without ever saying "PR".
     # Later hunts added two more work verbs: "contribute" ("I would like to
     # contribute to this issue", graphrag#2638; "I'd be happy to contribute a
     # focused fix", weaviate#14391; "We'd be glad to contribute", mem0#7391)
@@ -221,6 +226,18 @@ _NEGATED_CLAIM_PREFIX = re.compile(
     r"\b(?:don't|do\s+not|didn't|did\s+not|not|never)\s+(?:\w+\s+){0,2}$",
     re.IGNORECASE,
 )
+
+# A "ready" phrase under a conditional lead-in describes a future state, not
+# work already in hand: "Once the branch is ready, CI will run the full
+# matrix." That is not a claim, while "the branch is ready" on its own is.
+# Only these ready-state fragments use the guard: "I'll tag you when I open
+# a PR" is still intent to submit one.
+_CONDITIONAL_CLAIM_PREFIX = re.compile(
+    r"\b(?:once|when|whenever|after|until|unless|before|if|as\s+soon\s+as)\s+"
+    r"(?:the\s+|a\s+|my\s+|our\s+)?$",
+    re.IGNORECASE,
+)
+_READY_CLAIM = re.compile(r"^(?:fix|patch|branch)\s+(?:is\s+)?ready$", re.IGNORECASE)
 
 # A negation can also sit INSIDE a matched fragment, e.g.
 # "feel free to take it, I do not want to submit a PR". The prefix-only guard
@@ -464,6 +481,10 @@ def detect_soft_claims(text: str) -> tuple[Signal, ...]:
     found: list[Signal] = []
     for match, reason in matches:
         if _NEGATED_CLAIM_PREFIX.search(normalized[: match.start()]):
+            continue
+        if _READY_CLAIM.fullmatch(
+            match.group(0).strip()
+        ) and _CONDITIONAL_CLAIM_PREFIX.search(normalized[: match.start()]):
             continue
         if _NEGATED_INTENT_IN_FRAGMENT.search(match.group(0)):
             continue
