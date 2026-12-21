@@ -56,7 +56,7 @@ _SOFT_CLAIM_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
             r"|you(?:\s+would|'d)?\s+like\s+me\s+to\s+"
             r")"
             r"(?:submit|open|send|work\s+on|take(?!\s+a\s+look)|handle|fix|"
-            r"implement|write|prepare)\b"
+            r"implement|write|prepare|put\s+together)\b"
             r"[^.\n]{0,40}\b(?:a\s+)?pr\b",
             re.IGNORECASE,
         ),
@@ -144,13 +144,22 @@ _SOFT_CLAIM_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # "PR" at all: "I'd like to fix this", "I would like to work on this",
     # "Happy to fix if assigned". These two patterns cover first-person offers
     # with an explicit lead-in, and first-person intent aimed at "this/it".
+    # Later hunts added two more work verbs: "contribute" ("I would like to
+    # contribute to this issue", graphrag#2638; "I'd be happy to contribute a
+    # focused fix", weaviate#14391; "We'd be glad to contribute", mem0#7391)
+    # and "put together" ("I'll put together a quick PR", networkx#9153;
+    # "Happy to put together a fix", mem0#8089). Without an artifact next to
+    # it, "put together" is ordinary work talk ("put together a repro"), so
+    # only fix/patch/PR/solution targets count.
     (
         re.compile(
             r"\bi(?:'d|\s+would|\s+will|\s+can|\s+am|\s+'m)?\s+"
             r"(?:like\s+to\s+|happy\s+to\s+|glad\s+to\s+|willing\s+to\s+|"
             r"want\s+to\s+|love\s+to\s+|be\s+happy\s+to\s+)"
             r"(?:work\s+on|take|fix|handle|implement|prepare|write|solve|"
-            r"resolve|look\s+into|submit|open|send)\b",
+            r"resolve|look\s+into|submit|open|send|contribute|"
+            r"put\s+together\s+(?:a\s+|the\s+|my\s+)?(?:\w+\s+){0,2}?"
+            r"(?:fix|patch|pr|pull\s+request|solution))\b",
             re.IGNORECASE,
         ),
         "author/commenter offered to work on the issue",
@@ -173,7 +182,9 @@ _SOFT_CLAIM_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
             r"\b(?:happy|glad|willing)\s+to\s+"
-            r"(?:(?:fix|work|take|submit|handle|implement)\b|"
+            r"(?:(?:fix|work|take|submit|handle|implement|contribute)\b|"
+            r"put\s+together\s+(?:a\s+|the\s+|my\s+)?(?:\w+\s+){0,2}?"
+            r"(?:fix|patch|pr|pull\s+request|solution)\b|"
             r"help\s+(?:fix|work\s+on|take|submit|open|send|handle|implement|"
             r"prepare|write|solve|resolve|look\s+into|"
             r"(?:with\s+|on\s+)?(?:the\s+|this\s+|a\s+)?(?:fix|patch))\b)|"
