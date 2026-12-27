@@ -17,8 +17,20 @@ import sys
 import time
 from pathlib import Path
 
-from langgraph.checkpoint.sqlite import SqliteSaver
-from langgraph.store.sqlite import SqliteStore
+import pytest
+
+# The SQLite checkpointer/store is an optional dev extra. Without this guard a
+# missing transitive dependency (e.g. meteorjson) turns into a collection
+# error that aborts the WHOLE suite, so a minimal `pip install -e .` cannot
+# run any test. CI installs ".[dev]", where the module-level skip never fires.
+try:
+    from langgraph.checkpoint.sqlite import SqliteSaver
+    from langgraph.store.sqlite import SqliteStore
+except ImportError as exc:
+    pytest.skip(
+        f"optional SQLite checkpointer/store unavailable: {exc}",
+        allow_module_level=True,
+    )
 
 _MODULE = None
 

@@ -230,8 +230,24 @@ _SOFT_CLAIM_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 # "No" is the useful opposite: the reporter explicitly ruled out a PR.
+# Apache Jena's issue form spells the noun out ("Are you interested in making
+# a pull request?" / "... contributing a solution yourself?"), so the original
+# abbreviation-only pattern recorded no evidence for those answers even though
+# the Yes-side template check understands both forms. Keep the same
+# conservative verb/noun tail as the Yes pattern, and allow the question-mark
+# plus blank-line layout used by the form. The :/? separator stays mandatory
+# so ordinary prose ending in "no" is not read as a template answer.
 _SOFT_DECLINE_PATTERN = re.compile(
-    r"\b(?:interested\s+in\s+(?:making\s+)?a\s+pr|want\s+to\s+(?:make|submit)\s+a\s+pr)\s*[:?]\s*no\b",
+    r"\b(?:"
+    r"interested\s+in\s+"
+    r"(?:(?:making|submitting|opening|sending|creating|writing|contributing)\s+)?"
+    r"(?:a\s+|an\s+|the\s+)?(?:[\w-]+\s+){0,2}?"
+    r"(?:pr|pull\s+requests?|pull\s+reqs?|patch|fix|solution)\b"
+    r"(?:\s+[\w-]+){0,3}\s*[:?]\s*no\b"
+    r"|want\s+to\s+(?:make|submit|open|contribute)\s+"
+    r"(?:a\s+|an\s+|the\s+)?(?:pr|pull\s+requests?|patch|fix|solution)\b"
+    r"\s*[:?]\s*no\b"
+    r")",
     re.IGNORECASE,
 )
 
@@ -280,6 +296,7 @@ KNOWN_GATED_REPOS: dict[str, str] = {
     "langchain-ai/langgraph": "assign bot + require-issue-link gate new PRs",
     "openai/openai-agents-python": "pull_request_creation_policy is collaborators_only",
     "huggingface/smolagents": "PR policy bot closes PRs unless the linked issue is assigned to the author",
+    "networkx/networkx": "Automated Contributions Policy: maintainers may close AI-tool-authored PRs (PR #9162 closed unmerged after 41/41 CI checks, 2026-12-22)",
 }
 
 
@@ -518,11 +535,17 @@ def detect_soft_decline(text: str) -> Signal | None:
     """Detect the template answer that rules out a PR (e.g. 'interested in PR: No')."""
     if not isinstance(text, str):
         raise TypeError(f"text must be str, got {type(text).__name__}")
-    match = _SOFT_DECLINE_PATTERN.search(text)
+    # Normalise typographic apostrophes like detect_soft_claims(): the
+    # translation is length-preserving, so the evidence can be sliced from the
+    # original text verbatim.
+    normalized = text.translate(_SINGLE_QUOTES)
+    match = _SOFT_DECLINE_PATTERN.search(normalized)
     if match is None:
         return None
     return Signal(
-        "soft_decline", match.group(0).strip(), "reporter explicitly ruled out a PR"
+        "soft_decline",
+        text[match.start() : match.end()].strip(),
+        "reporter explicitly ruled out a PR",
     )
 
 
