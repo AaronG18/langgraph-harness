@@ -65,7 +65,7 @@ _SOFT_CLAIM_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
             r"\bplease\s+assign\b|"
-            r"\bassign\s+(?:this|it)?\s*(?:issue\s+)?to\s+(?:me|@[\w-]+)\b|"
+            r"\bassign(?:ed)?\s+(?:this|it)?\s*(?:issue\s+)?to\s+(?:me|@[\w-]+)\b|"
             r"\bcould\s+you\s+assign\s+(?:this|it)?\s*(?:issue\s+)?to\s+me\b|"
             # The dative form "assign me" (no "to") is a real reservation:
             # "could you assign me or give a go-ahead?" (chroma#8097),
@@ -226,6 +226,24 @@ _SOFT_CLAIM_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
             re.IGNORECASE,
         ),
         "commenter reproduced the issue locally",
+    ),
+    # Conditional offers to submit a PR after asking whether it is welcome:
+    # "Would you welcome a PR scoped to ...?" (weaviate/weaviate#14405),
+    # "Would a PR be welcome?" (huggingface/smolagents#2771,
+    # openai/openai-agents-python#2940), and "My proposed scope is to ..."
+    # (weaviate#14405). These carry neither "I'd like to" nor "please assign",
+    # yet they reserve the work. The PR/fix/patch object is mandatory so
+    # "Pull requests welcome!", "Would you welcome feedback?" and other
+    # generic courtesy lines stay clean.
+    (
+        re.compile(
+            r"\bwould\s+you\s+welcome\s+(?:a|an|the|my)\s+"
+            r"(?:[\w-]+\s+){0,3}?(?:pr|pull\s+requests?|patch|fix)\b|"
+            r"\bwould\s+(?:a|an|the)\s+(?:pr|pull\s+requests?|patch|fix)\s+be\s+welcome\b|"
+            r"\bmy\s+proposed\s+scope\s+is\s+to\b",
+            re.IGNORECASE,
+        ),
+        "commenter proposed a PR scope pending maintainer approval",
     ),
 )
 
