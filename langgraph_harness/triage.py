@@ -315,6 +315,9 @@ KNOWN_GATED_REPOS: dict[str, str] = {
     "openai/openai-agents-python": "pull_request_creation_policy is collaborators_only",
     "huggingface/smolagents": "PR policy bot closes PRs unless the linked issue is assigned to the author",
     "networkx/networkx": "Automated Contributions Policy: maintainers may close AI-tool-authored PRs (PR #9162 closed unmerged after 41/41 CI checks, 2026-12-22)",
+    "modelcontextprotocol/servers": "issues-only policy: outside PRs are not accepted; share the prompt used, not a diff (CONTRIBUTING.md verified 2026-12-13)",
+    "modelcontextprotocol/inspector": "issues-only policy: outside PRs are not accepted; share the prompt used, not a diff (CONTRIBUTING.md verified 2026-12-13)",
+    "PrefectHQ/fastmcp": "PR policy bot closes PRs whose linked issue is not assigned; require-issue-link gate (bot comment on #7042, 2026-12-13)",
 }
 
 
